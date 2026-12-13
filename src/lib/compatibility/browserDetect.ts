@@ -1,4 +1,4 @@
-import { CPU_OPTIONS, GPU_MAP, GPU_OPTIONS } from '../../data/hardwareTiers';
+import { CPU_MAP, CPU_OPTIONS, GPU_MAP, GPU_OPTIONS } from '../../data/hardwareTiers';
 import type { OsOption, UserRigProfile } from '../../types/catalog';
 
 export type GpuMatchConfidence = 'exact' | 'closest' | 'masked' | 'unavailable';
@@ -593,5 +593,75 @@ export function applyHardwareHintsToRig(
       hints.freeStorageGB !== null && hints.freeStorageGB > activeRig.storageFreeGB
         ? hints.freeStorageGB
         : activeRig.storageFreeGB,
+  };
+}
+
+export interface EffectiveHardwareSummary {
+  cpuLabel: string;
+  cpuStatus: 'Detected' | 'Saved' | 'Estimated';
+  gpuLabel: string;
+  gpuStatus: 'Detected' | 'Saved' | 'Masked';
+  ramGB: number;
+  ramStatus: 'Detected' | 'Saved' | 'Browser Cap';
+}
+
+/**
+ * Produces one consistent CPU/GPU/RAM + status readout shared across hero and scan panels
+ * so saved CPUs are never displayed as "Hidden by browser" right below the active PC header.
+ */
+export function getEffectiveHardwareSummary(
+  activeRig: UserRigProfile,
+  hasConfiguredDevice: boolean,
+  hints: BrowserHardwareHints | null
+): EffectiveHardwareSummary {
+  const savedCpuLabel =
+    (activeRig.detectedCpuName && !isMaskedRenderer(activeRig.detectedCpuName)
+      ? activeRig.detectedCpuName
+      : null) ??
+    CPU_MAP.get(activeRig.cpuId)?.label ??
+    activeRig.cpuId;
+
+  const cpuDetectedExact = Boolean(hints?.cleanCpuName || activeRig.detectedCpuName);
+  const cpuLabel = hints?.cleanCpuName ?? savedCpuLabel;
+  const cpuStatus: EffectiveHardwareSummary['cpuStatus'] = cpuDetectedExact
+    ? 'Detected'
+    : hasConfiguredDevice
+    ? 'Saved'
+    : 'Estimated';
+
+  const safeStoredGpu =
+    activeRig.detectedGpuName && !isMaskedRenderer(activeRig.detectedGpuName)
+      ? activeRig.detectedGpuName
+      : null;
+
+  const gpuMatchedLabel = hints?.matchedGpuId
+    ? hints.cleanGpuName ?? GPU_MAP.get(hints.matchedGpuId)?.label ?? activeRig.gpuId
+    : safeStoredGpu ?? GPU_MAP.get(activeRig.gpuId)?.label ?? activeRig.gpuId;
+
+  let gpuStatus: EffectiveHardwareSummary['gpuStatus'] = hasConfiguredDevice ? 'Saved' : 'Detected';
+  let gpuLabel = gpuMatchedLabel;
+  if (hints?.matchedGpuId || safeStoredGpu) {
+    gpuStatus = 'Detected';
+  } else if (hints && !hints.matchedGpuId) {
+    gpuStatus = hasConfiguredDevice ? 'Saved' : 'Masked';
+    if (!hasConfiguredDevice) {
+      gpuLabel = 'Hidden by browser';
+    }
+  }
+
+  const ramStatus: EffectiveHardwareSummary['ramStatus'] =
+    hints && !hints.ramIsCapped && hints.deviceMemoryHintGB
+      ? 'Detected'
+      : hasConfiguredDevice
+      ? 'Saved'
+      : 'Browser Cap';
+
+  return {
+    cpuLabel,
+    cpuStatus,
+    gpuLabel,
+    gpuStatus,
+    ramGB: activeRig.ramGB,
+    ramStatus,
   };
 }

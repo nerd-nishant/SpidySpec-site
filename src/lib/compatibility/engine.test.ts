@@ -11,6 +11,7 @@ import { decodeRigFromSearch, encodeRigToQuery } from './rigStorage';
 import {
   applyHardwareHintsToRig,
   cleanHardwareDisplayName,
+  getEffectiveHardwareSummary,
   isMaskedRenderer,
   matchCpuFromString,
   matchGpuFromRenderer,
@@ -292,5 +293,34 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
 
     expect(parseLocalHardwarePayload('not json')).toBeNull();
     expect(parseLocalHardwarePayload('[]')).toBeNull();
+
+    const savedLaptopRig: UserRigProfile = {
+      ...BUDGET_RIG,
+      cpuId: 'intel-i5-12450h',
+      gpuId: 'nvidia-rtx-3050a-laptop',
+      ramGB: 16,
+    };
+    const consistentSummary = getEffectiveHardwareSummary(savedLaptopRig, true, {
+      rawGpuRenderer: 'NVIDIA GeForce RTX 3050 A Laptop GPU',
+      rawCpuName: null,
+      cleanGpuName: 'NVIDIA GeForce RTX 3050 A Laptop GPU',
+      cleanCpuName: null,
+      detectionSource: 'WebGL2',
+      gpuConfidence: 'exact',
+      cpuConfidence: 'estimated',
+      matchedGpuId: 'nvidia-rtx-3050a-laptop',
+      suggestedCpuId: 'intel-i5-12450h',
+      logicalCores: 12,
+      deviceMemoryHintGB: 8,
+      ramIsCapped: true,
+      freeStorageGB: null,
+      osHint: 'Windows 11',
+    });
+    expect(consistentSummary.cpuLabel).toBe('Intel Core i5-12450H (Laptop)');
+    expect(consistentSummary.cpuStatus).toBe('Saved');
+    expect(consistentSummary.gpuLabel).toBe('NVIDIA GeForce RTX 3050 A Laptop GPU');
+    expect(consistentSummary.gpuStatus).toBe('Detected');
+    expect(consistentSummary.ramGB).toBe(16);
+    expect(consistentSummary.ramStatus).toBe('Saved');
   });
 });

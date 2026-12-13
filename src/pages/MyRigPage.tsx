@@ -8,6 +8,7 @@ import { useRig } from '../context/RigContext';
 import {
   applyHardwareHintsToRig,
   detectBrowserHardwareHints,
+  getEffectiveHardwareSummary,
   parseLocalHardwarePayload,
 } from '../lib/compatibility/browserDetect';
 import { fastUpgradeDelta, fastVerdict } from '../lib/compatibility/fastCatalog';
@@ -494,67 +495,68 @@ export function MyRigPage() {
           </div>
         )}
 
-        {detectedHints && (
-          <div className="mt-4 sp-min-card p-4 text-xs space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
-                Hardware Scan Report ({detectedHints.detectionSource})
-              </span>
-              <span
-                className={`px-2 py-0.5 font-bold uppercase text-[10px] ${
-                  detectedHints.matchedGpuId
-                    ? 'bg-[#22E56D] text-[#08080F]'
-                    : 'bg-[#FFD600] text-[#08080F]'
-                }`}
-              >
-                {detectedHints.detectionSource === 'Local System Scan'
-                  ? 'EXACT HARDWARE (NO CAP)'
-                  : detectedHints.matchedGpuId
-                  ? `${detectedHints.gpuConfidence.toUpperCase()} GPU MATCH`
-                  : 'GPU MASKED BY BROWSER'}
-              </span>
-            </div>
-            <div className="text-slate-300">
-              <span className="text-slate-500">Your CPU:</span>{' '}
-              <span className="font-mono-tabular text-white">
-                {detectedHints.cleanCpuName || detectedHints.rawCpuName
-                  ? detectedHints.cleanCpuName ?? detectedHints.rawCpuName
-                  : 'Hidden by browser (HTTPS browsers do not expose CPU model names — select your exact Laptop/Desktop CPU below)'}
-              </span>
-            </div>
-            <div className="text-slate-300">
-              <span className="text-slate-500">Your GPU:</span>{' '}
-              <span className="font-mono-tabular text-white">
-                {detectedHints.matchedGpuId
-                  ? detectedHints.cleanGpuName ?? detectedHints.rawGpuRenderer
-                  : `Hidden by browser (${detectedHints.rawGpuRenderer ?? 'Unavailable'}) — disable fingerprinting protection in Brave Shields & retry, or select your GPU below`}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-400">
-              <span>
-                OS: <strong className="text-white">{detectedHints.osHint}</strong>
-              </span>
-              <span>
-                Threads: <strong className="text-white">{detectedHints.logicalCores ?? 'Unknown'}</strong>
-                {detectedHints.cpuConfidence === 'estimated' && ' (browser fallback estimate)'}
-              </span>
-              <span>
-                RAM:{' '}
-                <strong className="text-white">
-                  {detectedHints.deviceMemoryHintGB
-                    ? `${detectedHints.deviceMemoryHintGB} GB${detectedHints.ramIsCapped ? '+' : ''}`
-                    : 'Hidden'}
-                </strong>
-                {detectedHints.ramIsCapped && ' (browser privacy cap at 8 GB)'}
-              </span>
-              {detectedHints.freeStorageGB !== null && (
-                <span>
-                  Free Disk: <strong className="text-white">{detectedHints.freeStorageGB} GB</strong>
+        {detectedHints && (() => {
+          const rigSummary = getEffectiveHardwareSummary(activeRig, hasConfiguredDevice, detectedHints);
+          return (
+            <div className="mt-4 sp-min-card p-4 text-xs space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
+                  Hardware Scan Report ({detectedHints.detectionSource})
                 </span>
-              )}
+                <span
+                  className={`px-2 py-0.5 font-bold uppercase text-[10px] ${
+                    detectedHints.matchedGpuId
+                      ? 'bg-[#22E56D] text-[#08080F]'
+                      : 'bg-[#FFD600] text-[#08080F]'
+                  }`}
+                >
+                  {detectedHints.detectionSource === 'Local System Scan'
+                    ? 'EXACT HARDWARE (NO CAP)'
+                    : detectedHints.matchedGpuId
+                    ? `${detectedHints.gpuConfidence.toUpperCase()} GPU MATCH`
+                    : 'GPU MASKED BY BROWSER'}
+                </span>
+              </div>
+              <div className="text-slate-300">
+                <span className="text-slate-500">CPU:</span>{' '}
+                <span className="font-mono-tabular text-white">{rigSummary.cpuLabel}</span>{' '}
+                <span className={rigSummary.cpuStatus === 'Detected' ? 'text-[#22E56D]' : 'text-slate-400'}>
+                  ({rigSummary.cpuStatus})
+                </span>
+              </div>
+              <div className="text-slate-300">
+                <span className="text-slate-500">GPU:</span>{' '}
+                <span className="font-mono-tabular text-white">
+                  {detectedHints.matchedGpuId
+                    ? rigSummary.gpuLabel
+                    : `${rigSummary.gpuLabel} (${detectedHints.rawGpuRenderer ?? 'Unavailable'})`}
+                </span>{' '}
+                <span className={rigSummary.gpuStatus === 'Masked' ? 'text-[#FFD600]' : 'text-[#22E56D]'}>
+                  ({rigSummary.gpuStatus})
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-400">
+                <span>
+                  OS: <strong className="text-white">{detectedHints.osHint}</strong>
+                </span>
+                <span>
+                  Threads: <strong className="text-white">{detectedHints.logicalCores ?? 'Unknown'}</strong>
+                </span>
+                <span>
+                  RAM:{' '}
+                  <strong className="text-white">
+                    {rigSummary.ramGB} GB ({rigSummary.ramStatus})
+                  </strong>
+                </span>
+                {detectedHints.freeStorageGB !== null && (
+                  <span>
+                    Free Disk: <strong className="text-white">{detectedHints.freeStorageGB} GB</strong>
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Optional Expandable Storage, OS, Saved Profiles & Share Tools */}
         {showAdvanced && (

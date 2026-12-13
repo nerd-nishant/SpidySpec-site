@@ -9,7 +9,7 @@ import { useRig } from '../context/RigContext';
 import {
   applyHardwareHintsToRig,
   detectBrowserHardwareHints,
-  isMaskedRenderer,
+  getEffectiveHardwareSummary,
   type BrowserHardwareHints,
 } from '../lib/compatibility/browserDetect';
 import { fastVerdict } from '../lib/compatibility/fastCatalog';
@@ -64,6 +64,28 @@ export function CatalogPage() {
     }, 120);
     return () => window.clearTimeout(t);
   }, [queryInput]);
+
+  useEffect(() => {
+    if (hasConfiguredDevice) return;
+    let cancelled = false;
+    detectBrowserHardwareHints()
+      .then((hints) => {
+        if (cancelled) return;
+        const merged = applyHardwareHintsToRig(activeRig, hints, false);
+        if (merged) {
+          setLastHints(hints);
+          updateRig(merged);
+        }
+      })
+      .catch(() => {
+        // ignore silent initial probe failure
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Run only once on initial unconfigured page load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const { verdictById, rigSummary } = useMemo(() => {
     const map = new Map<string, OverallVerdict>();
@@ -177,16 +199,10 @@ export function CatalogPage() {
     setPage(1);
   };
 
-  const safeDetectedGpu =
-    activeRig.detectedGpuName && !isMaskedRenderer(activeRig.detectedGpuName)
-      ? activeRig.detectedGpuName
-      : null;
-  const gpuDisplay =
-    safeDetectedGpu ||
-    (GPU_MAP.get(activeRig.gpuId)?.label ?? activeRig.gpuId)
-      .replace('NVIDIA GeForce ', '')
-      .replace('AMD Radeon ', '');
-  const cpuDisplay = activeRig.detectedCpuName || (CPU_MAP.get(activeRig.cpuId)?.label ?? activeRig.cpuId);
+  const hwSummary = getEffectiveHardwareSummary(activeRig, hasConfiguredDevice, lastHints);
+  const shortGpuDisplay = hwSummary.gpuLabel
+    .replace('NVIDIA GeForce ', '')
+    .replace('AMD Radeon ', '');
 
   return (
     <div className="space-y-8">
@@ -217,7 +233,7 @@ export function CatalogPage() {
             className="inline-flex cursor-pointer items-center gap-1.5 border border-white/25 bg-[#0E0F1A] px-4 py-2.5 font-display text-xs font-bold italic tracking-wider text-slate-200 uppercase hover:border-[#00E5FF] hover:text-[#00E5FF] disabled:opacity-60"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#FFD600]" />
-            {detecting ? 'Scanning...' : 'Auto-Detect GPU'}
+            {detecting ? 'Scanning...' : 'Auto-Detect Hardware'}
           </button>
 
           {hasConfiguredDevice && (
@@ -225,7 +241,7 @@ export function CatalogPage() {
               <span className="text-slate-400">
                 Your PC:{' '}
                 <span className="text-white">
-                  {cpuDisplay} • {gpuDisplay} • {activeRig.ramGB} GB
+                  {hwSummary.cpuLabel} • {shortGpuDisplay} • {hwSummary.ramGB} GB
                 </span>
               </span>
               <span className="text-[#22E56D]">{rigSummary.optimal} RUN GREAT</span>
@@ -235,43 +251,37 @@ export function CatalogPage() {
         </div>
 
         {lastHints && (
-          <div className="mt-4 border border-white/20 bg-[#0E0F1A] px-4 py-2.5 text-xs text-slate-300">
-            <span className="font-bold text-[#00E5FF] uppercase">{lastHints.detectionSource}:</span>{' '}
-            {lastHints.cleanCpuName ? (
-              <>
-                <span className="text-slate-400">CPU:</span>{' '}
-                <strong className="text-white">{lastHints.cleanCpuName}</strong> ·{' '}
-              </>
-            ) : (
-              <>
-                <span className="text-slate-400">CPU:</span>{' '}
-                <strong className="text-amber-300">Hidden by browser</strong>{' '}
-                <Link to="/my-rig?scanner=1" className="text-[#00E5FF] underline">
-                  (use Local Scanner or pick CPU →)
-                </Link>{' '}
-                ·{' '}
-              </>
-            )}
-            <span className="text-slate-400">GPU:</span>{' '}
-            <strong className="text-white">
-              {lastHints.matchedGpuId
-                ? lastHints.cleanGpuName ?? lastHints.rawGpuRenderer
-                : `Hidden by browser (${lastHints.rawGpuRenderer ?? 'No adapter'})`}
-            </strong>
-            {!lastHints.matchedGpuId && (
-              <>
-                {' · '}
-                <Link to="/my-rig?scanner=1" className="text-[#FFD600] underline">
-                  Run Local Scanner (Brave Shields safe) or select GPU →
-                </Link>
-              </>
-            )}
-            {' · '}
+          <div className="mt-4 border border-white/20 bg-[#0E0F1A] px-4 py-2.5 text-xs text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-bold text-[#00E5FF] uppercase">{lastHints.detectionSource}:</span>
+            <span>
+              <span className="text-slate-400">CPU:</span>{' '}
+              <strong className="text-white">{hwSummary.cpuLabel}</strong>{' '}
+              <span className={hwSummary.cpuStatus === 'Detected' ? 'text-[#22E56D]' : 'text-slate-400'}>
+                ({hwSummary.cpuStatus})
+              </span>
+            </span>
+            <span>
+              <span className="text-slate-400">GPU:</span>{' '}
+              <strong className="text-white">{hwSummary.gpuLabel}</strong>{' '}
+              <span className={hwSummary.gpuStatus === 'Masked' ? 'text-[#FFD600]' : 'text-[#22E56D]'}>
+                ({hwSummary.gpuStatus})
+              </span>
+            </span>
+            <span>
+              <span className="text-slate-400">RAM:</span>{' '}
+              <strong className="text-white">{hwSummary.ramGB} GB</strong>{' '}
+              <span className="text-slate-400">({hwSummary.ramStatus})</span>
+            </span>
             <span>{lastHints.osHint}</span>
-            {lastHints.logicalCores ? ` · ${lastHints.logicalCores} threads` : ''}
-            {lastHints.deviceMemoryHintGB
-              ? ` · ${lastHints.deviceMemoryHintGB} GB${lastHints.ramIsCapped ? '+ RAM (browser cap)' : ' RAM'}`
-              : ''}
+            {(!lastHints.cleanCpuName || !lastHints.matchedGpuId) && (
+              <Link to="/my-rig?scanner=1" className="text-[#00E5FF] underline">
+                {hwSummary.gpuStatus === 'Masked'
+                  ? 'Run Local Scanner or select GPU →'
+                  : hwSummary.cpuStatus === 'Saved'
+                  ? 'Edit or run Local Scanner →'
+                  : 'Use Local Scanner or pick exact CPU →'}
+              </Link>
+            )}
           </div>
         )}
       </section>
