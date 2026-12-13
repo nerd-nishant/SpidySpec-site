@@ -13,8 +13,7 @@ import {
 } from '../lib/compatibility/rigStorage';
 import type { GlitchMode, UserRigProfile } from '../types/catalog';
 
-const CONFIGURED_KEY = 'spidyspec_configured_v1';
-const LEGACY_CONFIGURED_KEY = 'spiderspec_configured_v1';
+const CONFIGURED_KEY = 'spidyspec_configured_v2';
 
 interface ToastMessage {
   id: number;
@@ -27,6 +26,7 @@ interface RigContextValue {
   activeRig: UserRigProfile;
   hasConfiguredDevice: boolean;
   markDeviceConfigured: () => void;
+  clearConfiguredDevice: () => void;
   setActiveRigId: (id: string) => void;
   updateRig: (rig: UserRigProfile) => void;
   addRig: (rig: UserRigProfile) => void;
@@ -50,10 +50,7 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
   const [activeRigId, setActiveRigIdState] = useState<string>(() => loadActiveRigId(loadSavedRigs()));
   const [hasConfiguredDevice, setHasConfiguredDevice] = useState<boolean>(() => {
     try {
-      return (
-        localStorage.getItem(CONFIGURED_KEY) === '1' ||
-        localStorage.getItem(LEGACY_CONFIGURED_KEY) === '1'
-      );
+      return localStorage.getItem(CONFIGURED_KEY) === '1';
     } catch {
       return false;
     }
@@ -74,6 +71,20 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
     setHasConfiguredDevice(true);
     try {
       localStorage.setItem(CONFIGURED_KEY, '1');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const clearConfiguredDevice = useCallback(() => {
+    const defaults = DEFAULT_RIGS_PRESETS.slice(0, 2);
+    setHasConfiguredDevice(false);
+    setRigs(defaults);
+    setActiveRigIdState(defaults[0].id);
+    saveRigs(defaults);
+    saveActiveRigId(defaults[0].id);
+    try {
+      localStorage.removeItem(CONFIGURED_KEY);
     } catch {
       // ignore
     }
@@ -201,6 +212,7 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
       activeRig,
       hasConfiguredDevice,
       markDeviceConfigured,
+      clearConfiguredDevice,
       setActiveRigId,
       updateRig,
       addRig,
@@ -221,6 +233,7 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
       activeRig,
       hasConfiguredDevice,
       markDeviceConfigured,
+      clearConfiguredDevice,
       setActiveRigId,
       updateRig,
       addRig,

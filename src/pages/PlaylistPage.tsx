@@ -8,7 +8,7 @@ import { fastVerdict } from '../lib/compatibility/fastCatalog';
 
 export function PlaylistPage() {
   const { games, scoreMap } = useCatalog();
-  const { activeRig, playlistIds, togglePlaylistGame, clearPlaylist } = useRig();
+  const { activeRig, hasConfiguredDevice, playlistIds, togglePlaylistGame, clearPlaylist } = useRig();
 
   const queuedGames = useMemo(() => {
     const map = new Map(games.map((g) => [g.id, g]));
@@ -129,7 +129,7 @@ export function PlaylistPage() {
                       {g.t}
                     </Link>
                     <div className="mt-1 flex items-center gap-3">
-                      <VerdictBadge verdict={verdict} compact />
+                      {hasConfiguredDevice && <VerdictBadge verdict={verdict} compact />}
                       <span className="font-mono-tabular text-xs text-slate-400">
                         Disk: {sto !== undefined ? `${sto} GB` : 'Not specified'}
                       </span>

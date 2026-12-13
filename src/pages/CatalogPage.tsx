@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, ChevronRight, Download, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Download, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GameCard } from '../components/GameCard';
@@ -44,7 +44,7 @@ const CORE_GENRE_CHIPS = [
 
 export function CatalogPage() {
   const { games, scoreMap, loading, error } = useCatalog();
-  const { activeRig, hasConfiguredDevice, updateRig, triggerToast } = useRig();
+  const { activeRig, hasConfiguredDevice, clearConfiguredDevice, updateRig, triggerToast } = useRig();
 
   const [queryInput, setQueryInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -147,7 +147,7 @@ export function CatalogPage() {
         const sto = g.min?.sto ?? g.rec?.sto;
         if (sto === undefined || sto > maxStorageGB) return false;
       }
-      if (compatFilter !== 'ALL') {
+      if (hasConfiguredDevice && compatFilter !== 'ALL') {
         const v = verdictById.get(g.id) ?? 'NO_SPECS';
         if (compatFilter === 'CAN_RUN' && v !== 'OPTIMAL' && v !== 'PLAYABLE' && v !== 'BORDERLINE') return false;
         if (compatFilter === 'OPTIMAL' && v !== 'OPTIMAL') return false;
@@ -161,7 +161,7 @@ export function CatalogPage() {
       list.sort((a, b) => (b.y ?? 0) - (a.y ?? 0));
     } else if (sortMode === 'az') {
       list.sort((a, b) => a.t.localeCompare(b.t));
-    } else if (sortMode === 'compatible') {
+    } else if (hasConfiguredDevice && sortMode === 'compatible') {
       list.sort((a, b) => {
         const va = VERDICT_ORDER[verdictById.get(a.id) ?? 'NO_SPECS'];
         const vb = VERDICT_ORDER[verdictById.get(b.id) ?? 'NO_SPECS'];
@@ -237,6 +237,20 @@ export function CatalogPage() {
               </span>
               <span className="text-[#22E56D]">{rigSummary.optimal} RUN GREAT</span>
               <span className="text-[#FFD600]">{rigSummary.playable} RUN LOW</span>
+              <button
+                type="button"
+                title="Clear device specs"
+                onClick={() => {
+                  clearConfiguredDevice();
+                  setLastHints(null);
+                  setCompatFilter('ALL');
+                  if (sortMode === 'compatible') setSortMode('popular');
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 border border-white/20 px-2 py-0.5 text-[10px] text-slate-400 hover:border-[#FF2242] hover:text-white"
+              >
+                <X className="h-3 w-3" />
+                Clear
+              </button>
             </div>
           )}
         </div>
@@ -350,21 +364,23 @@ export function CatalogPage() {
         {/* Sleek Single-Line Compatibility & Sort Strip */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={compatFilter}
-              onChange={(e) => {
-                setCompatFilter(e.target.value as CompatFilter);
-                setPage(1);
-              }}
-              aria-label="Filter by compatibility"
-              className="cursor-pointer border border-white/25 bg-[#0E0F1A] px-2.5 py-1.5 text-xs text-slate-200 focus:border-[#00E5FF] focus:outline-none"
-            >
-              <option value="ALL">Compatibility: All Games</option>
-              <option value="CAN_RUN">Can Run (Great + Low)</option>
-              <option value="OPTIMAL">Runs Great Only</option>
-              <option value="PLAYABLE">Runs (Low) Only</option>
-              <option value="BELOW_SPEC">Can't Run</option>
-            </select>
+            {hasConfiguredDevice && (
+              <select
+                value={compatFilter}
+                onChange={(e) => {
+                  setCompatFilter(e.target.value as CompatFilter);
+                  setPage(1);
+                }}
+                aria-label="Filter by compatibility"
+                className="cursor-pointer border border-white/25 bg-[#0E0F1A] px-2.5 py-1.5 text-xs text-slate-200 focus:border-[#00E5FF] focus:outline-none"
+              >
+                <option value="ALL">Compatibility: All Games</option>
+                <option value="CAN_RUN">Can Run (Great + Low)</option>
+                <option value="OPTIMAL">Runs Great Only</option>
+                <option value="PLAYABLE">Runs (Low) Only</option>
+                <option value="BELOW_SPEC">Can't Run</option>
+              </select>
+            )}
 
             <select
               value={maxStorageGB}

@@ -15,7 +15,7 @@ interface Props {
 }
 
 export function QuickPeekDrawer({ game, onClose }: Props) {
-  const { activeRig, playlistIds, togglePlaylistGame } = useRig();
+  const { activeRig, hasConfiguredDevice, playlistIds, togglePlaylistGame } = useRig();
   const report = game ? evaluateCompatibility(game, activeRig) : null;
   const inPlaylist = game ? playlistIds.includes(game.id) : false;
 
@@ -52,7 +52,7 @@ export function QuickPeekDrawer({ game, onClose }: Props) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <VerdictBadge verdict={report.verdict} />
+                  {hasConfiguredDevice && <VerdictBadge verdict={report.verdict} />}
                   {game.y && (
                     <span className="text-xs font-semibold text-slate-400">{game.y}</span>
                   )}
@@ -71,18 +71,27 @@ export function QuickPeekDrawer({ game, onClose }: Props) {
               </button>
             </div>
 
-            <div className="mt-4 sp-min-card p-4">
-              <div className="font-display text-base font-extrabold italic text-[#00E5FF] uppercase">
-                Spider-Sense Bottleneck Radar
+            {hasConfiguredDevice ? (
+              <div className="mt-4 sp-min-card p-4">
+                <div className="font-display text-base font-extrabold italic text-[#00E5FF] uppercase">
+                  Spider-Sense Bottleneck Radar
+                </div>
+                <p className="mt-0.5 text-xs text-slate-300">{report.estimatedFpsHint}</p>
+                {report.bottleneck && (
+                  <p className="mt-1.5 text-xs font-medium text-[#FFD600]">{report.bottleneck}</p>
+                )}
+                <div className="mt-3">
+                  <SpiderRadarChart components={report.components} verdict={report.verdict} size={230} />
+                </div>
               </div>
-              <p className="mt-0.5 text-xs text-slate-300">{report.estimatedFpsHint}</p>
-              {report.bottleneck && (
-                <p className="mt-1.5 text-xs font-medium text-[#FFD600]">{report.bottleneck}</p>
-              )}
-              <div className="mt-3">
-                <SpiderRadarChart components={report.components} verdict={report.verdict} size={230} />
+            ) : (
+              <div className="mt-4 sp-min-card p-4 text-xs text-slate-300">
+                <Link to="/my-rig" onClick={onClose} className="font-semibold text-[#00E5FF] underline">
+                  Detect your PC or choose your specs
+                </Link>{' '}
+                to check compatibility for {game.t}.
               </div>
-            </div>
+            )}
 
             <div className="mt-5 space-y-2">
               {Object.values(report.components).map((comp) => (
@@ -96,7 +105,7 @@ export function QuickPeekDrawer({ game, onClose }: Props) {
                       Min: <span className="text-slate-200">{comp.minValue}</span>
                     </div>
                   </div>
-                  <ComponentStatusPill status={comp.status} />
+                  {hasConfiguredDevice && <ComponentStatusPill status={comp.status} />}
                 </div>
               ))}
             </div>
