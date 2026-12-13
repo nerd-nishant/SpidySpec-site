@@ -153,12 +153,6 @@ export function MyRigPage() {
     [activeRig, triggerToast, updateRig]
   );
 
-  // Sync automatically if SpidySpec-Detector.exe is already running or started after returning to tab
-  useEffect(() => {
-    void runExeDetect(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   useEffect(() => {
     if (!showExePrompt) return;
     const onFocus = () => {

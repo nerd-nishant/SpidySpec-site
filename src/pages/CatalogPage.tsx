@@ -101,12 +101,6 @@ export function CatalogPage() {
     [activeRig, triggerToast, updateRig]
   );
 
-  // If SpidySpec-Detector.exe is already running on page load, sync immediately
-  useEffect(() => {
-    void runExeDetect(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Automatically detect when user returns to browser after launching SpidySpec-Detector.exe
   useEffect(() => {
     if (!showExePrompt) return;

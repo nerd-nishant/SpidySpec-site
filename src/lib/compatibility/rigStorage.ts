@@ -8,8 +8,7 @@ const ACTIVE_RIG_KEY = 'spidyspec_active_rig_v1';
 const LEGACY_ACTIVE_RIG_KEY = 'spiderspec_active_rig_v1';
 const PLAYLIST_KEY = 'spidyspec_playlist_v1';
 const LEGACY_PLAYLIST_KEY = 'spiderspec_playlist_v1';
-const GLITCH_KEY = 'spidyspec_glitch_mode_v1';
-const LEGACY_GLITCH_KEY = 'spiderspec_glitch_mode_v1';
+const GLITCH_KEY = 'spidyspec_glitch_mode_v2';
 
 const VALID_OS: OsOption[] = ['Windows 11', 'Windows 10', 'Windows 8.1', 'Windows 7', 'Linux / SteamOS'];
 
@@ -125,15 +124,12 @@ export function savePlaylistIds(ids: string[]): void {
 
 export function loadGlitchMode(): GlitchMode {
   try {
-    const saved = localStorage.getItem(GLITCH_KEY) ?? localStorage.getItem(LEGACY_GLITCH_KEY);
+    const saved = localStorage.getItem(GLITCH_KEY);
     if (saved === 'full' || saved === 'reduced' || saved === 'clean') return saved;
   } catch {
     // ignore
   }
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-    return 'reduced';
-  }
-  return 'full';
+  return 'clean';
 }
 
 export function saveGlitchMode(mode: GlitchMode): void {
