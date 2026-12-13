@@ -7,6 +7,7 @@ import { CPU_MAP, GPU_MAP } from '../data/hardwareTiers';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
 import {
+  applyHardwareHintsToRig,
   detectBrowserHardwareHints,
   isMaskedRenderer,
   type BrowserHardwareHints,
@@ -138,40 +139,22 @@ export function CatalogPage() {
     try {
       const hints = await detectBrowserHardwareHints();
       setLastHints(hints);
-      const nextRam =
-        !hints.ramIsCapped && hints.deviceMemoryHintGB
-          ? hints.deviceMemoryHintGB
-          : hints.deviceMemoryHintGB && hints.deviceMemoryHintGB > activeRig.ramGB
-          ? hints.deviceMemoryHintGB
-          : activeRig.ramGB;
-
-      if (hints.detectionSource === 'Local System Scan' || hints.matchedGpuId) {
-        updateRig({
-          ...activeRig,
-          cpuId: hints.suggestedCpuId ?? activeRig.cpuId,
-          gpuId: hints.matchedGpuId ?? activeRig.gpuId,
-          detectedCpuName: hints.cleanCpuName ?? undefined,
-          detectedGpuName: hints.cleanGpuName ?? undefined,
-          os: hints.osHint,
-          ramGB: nextRam,
-          storageFreeGB:
-            hints.freeStorageGB !== null && hints.freeStorageGB > activeRig.storageFreeGB
-              ? hints.freeStorageGB
-              : activeRig.storageFreeGB,
-        });
+      const mergedRig = applyHardwareHintsToRig(activeRig, hints, hasConfiguredDevice);
+      if (mergedRig) {
+        updateRig(mergedRig);
       }
 
       if (hints.detectionSource === 'Local System Scan') {
         triggerToast(
           'DETECTED',
-          `${hints.cleanCpuName ?? CPU_MAP.get(hints.suggestedCpuId ?? '')?.label} • ${
-            hints.cleanGpuName ?? GPU_MAP.get(hints.matchedGpuId ?? '')?.label
-          } • ${nextRam} GB`
+          `${hints.cleanCpuName ?? CPU_MAP.get(mergedRig?.cpuId ?? '')?.label} • ${
+            hints.cleanGpuName ?? GPU_MAP.get(mergedRig?.gpuId ?? '')?.label
+          } • ${mergedRig?.ramGB ?? activeRig.ramGB} GB`
         );
       } else if (hints.matchedGpuId) {
         triggerToast(
           hints.gpuConfidence === 'exact' ? 'EXACT GPU' : 'CLOSEST GPU',
-          `${hints.cleanGpuName ?? GPU_MAP.get(hints.matchedGpuId)?.label} (${hints.detectionSource})`
+          `${hints.cleanGpuName ?? GPU_MAP.get(hints.matchedGpuId)?.label} (${hints.detectionSource}) • Select exact CPU in Set Up My Device`
         );
       } else {
         triggerToast(
@@ -254,10 +237,19 @@ export function CatalogPage() {
         {lastHints && (
           <div className="mt-4 border border-white/20 bg-[#0E0F1A] px-4 py-2.5 text-xs text-slate-300">
             <span className="font-bold text-[#00E5FF] uppercase">{lastHints.detectionSource}:</span>{' '}
-            {lastHints.cleanCpuName && (
+            {lastHints.cleanCpuName ? (
               <>
                 <span className="text-slate-400">CPU:</span>{' '}
                 <strong className="text-white">{lastHints.cleanCpuName}</strong> ·{' '}
+              </>
+            ) : (
+              <>
+                <span className="text-slate-400">CPU:</span>{' '}
+                <strong className="text-amber-300">Hidden by browser</strong>{' '}
+                <Link to="/my-rig" className="text-[#00E5FF] underline">
+                  (pick exact CPU →)
+                </Link>{' '}
+                ·{' '}
               </>
             )}
             <span className="text-slate-400">GPU:</span>{' '}

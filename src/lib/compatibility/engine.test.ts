@@ -9,6 +9,7 @@ import {
 import { fastUpgradeDelta, fastVerdict, precomputeAllScores } from './fastCatalog';
 import { decodeRigFromSearch, encodeRigToQuery } from './rigStorage';
 import {
+  applyHardwareHintsToRig,
   cleanHardwareDisplayName,
   isMaskedRenderer,
   matchCpuFromString,
@@ -212,5 +213,61 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
       cpuId: 'intel-i7-13620h',
       confidence: 'exact',
     });
+  });
+
+  it('preserves user CPU during browser GPU scans and rejects masked GPUs', () => {
+    const userLaptop: UserRigProfile = {
+      ...BUDGET_RIG,
+      cpuId: 'amd-r5-7235hs',
+      gpuId: 'nvidia-rtx-3050a-laptop',
+      detectedCpuName: 'AMD Ryzen 5 7235HS',
+    };
+
+    const browserScanMerged = applyHardwareHintsToRig(
+      userLaptop,
+      {
+        rawGpuRenderer: 'NVIDIA GeForce RTX 3050 A Laptop GPU',
+        rawCpuName: null,
+        cleanGpuName: 'NVIDIA GeForce RTX 3050 A Laptop GPU',
+        cleanCpuName: null,
+        detectionSource: 'WebGL2',
+        gpuConfidence: 'exact',
+        cpuConfidence: 'estimated',
+        matchedGpuId: 'nvidia-rtx-3050a-laptop',
+        suggestedCpuId: 'intel-i5-12450h',
+        logicalCores: 8,
+        deviceMemoryHintGB: 8,
+        ramIsCapped: true,
+        freeStorageGB: null,
+        osHint: 'Windows 11',
+      },
+      true
+    );
+
+    expect(browserScanMerged?.cpuId).toBe('amd-r5-7235hs');
+    expect(browserScanMerged?.detectedCpuName).toBe('AMD Ryzen 5 7235HS');
+    expect(browserScanMerged?.gpuId).toBe('nvidia-rtx-3050a-laptop');
+
+    const maskedResult = applyHardwareHintsToRig(
+      userLaptop,
+      {
+        rawGpuRenderer: 'Brave',
+        rawCpuName: null,
+        cleanGpuName: null,
+        cleanCpuName: null,
+        detectionSource: 'WebGL2',
+        gpuConfidence: 'masked',
+        cpuConfidence: 'estimated',
+        matchedGpuId: null,
+        suggestedCpuId: 'intel-i3-10100',
+        logicalCores: 4,
+        deviceMemoryHintGB: 8,
+        ramIsCapped: true,
+        freeStorageGB: null,
+        osHint: 'Windows 11',
+      },
+      true
+    );
+    expect(maskedResult).toBeNull();
   });
 });

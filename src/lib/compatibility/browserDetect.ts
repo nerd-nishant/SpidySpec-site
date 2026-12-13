@@ -1,5 +1,5 @@
 import { CPU_OPTIONS, GPU_MAP, GPU_OPTIONS } from '../../data/hardwareTiers';
-import type { OsOption } from '../../types/catalog';
+import type { OsOption, UserRigProfile } from '../../types/catalog';
 
 export type GpuMatchConfidence = 'exact' | 'closest' | 'masked' | 'unavailable';
 
@@ -254,20 +254,21 @@ function suggestCpuFromSignals(
     }
     if (cores >= 20) return 'intel-i7-14700hx';
     if (cores >= 14) return 'intel-i7-12700h';
-    if (cores >= 8) return isGamingLaptop ? 'intel-i5-12450h' : 'intel-i5-1135g7';
+    if (cores >= 8 || isGamingLaptop) return isGamingLaptop ? 'intel-i5-12450h' : 'intel-i5-1135g7';
     return 'intel-i3-1215u';
   }
 
+  const isMidHighDesktopGpu = (gpu?.score ?? 0) >= 240;
   if (isAmd) {
     if (cores >= 16) return 'amd-r7-7700x';
-    if (cores >= 12) return 'amd-r5-5600x';
+    if (cores >= 12 || isMidHighDesktopGpu) return 'amd-r5-5600x';
     if (cores >= 8) return 'amd-r3-3100';
     return 'amd-r3-1200';
   }
 
   if (cores >= 20) return 'intel-i7-14700k';
   if (cores >= 16) return 'intel-i7-10700k';
-  if (cores >= 12) return 'intel-i5-12400f';
+  if (cores >= 12 || isMidHighDesktopGpu) return 'intel-i5-12400f';
   if (cores >= 8) return 'intel-i3-12100f';
   if (cores >= 6) return 'intel-i5-10400f';
   return CPU_OPTIONS.find((c) => c.id === 'intel-i3-10100')?.id ?? null;
@@ -482,5 +483,54 @@ export async function detectBrowserHardwareHints(): Promise<BrowserHardwareHints
     ramIsCapped: true,
     freeStorageGB: null,
     osHint,
+  };
+}
+
+/**
+ * Merges detected hardware hints into the user's rig profile without clobbering
+ * their manually selected CPU when browser privacy limits hide exact CPU identity.
+ */
+export function applyHardwareHintsToRig(
+  activeRig: UserRigProfile,
+  hints: BrowserHardwareHints,
+  preserveExistingCpu: boolean
+): UserRigProfile | null {
+  const isLocalScan = hints.detectionSource === 'Local System Scan';
+  if (!isLocalScan && !hints.matchedGpuId) {
+    return null;
+  }
+
+  const nextRam =
+    !hints.ramIsCapped && hints.deviceMemoryHintGB
+      ? hints.deviceMemoryHintGB
+      : hints.deviceMemoryHintGB && hints.deviceMemoryHintGB > activeRig.ramGB
+      ? hints.deviceMemoryHintGB
+      : activeRig.ramGB;
+
+  const hasExactCpu = Boolean(hints.cleanCpuName) || hints.cpuConfidence === 'exact';
+  const nextCpuId = hasExactCpu
+    ? (hints.suggestedCpuId ?? activeRig.cpuId)
+    : preserveExistingCpu
+    ? activeRig.cpuId
+    : (hints.suggestedCpuId ?? activeRig.cpuId);
+
+  const nextDetectedCpuName = hasExactCpu
+    ? (hints.cleanCpuName ?? undefined)
+    : preserveExistingCpu
+    ? activeRig.detectedCpuName
+    : undefined;
+
+  return {
+    ...activeRig,
+    cpuId: nextCpuId,
+    gpuId: hints.matchedGpuId ?? activeRig.gpuId,
+    detectedCpuName: nextDetectedCpuName,
+    detectedGpuName: hints.cleanGpuName ?? undefined,
+    os: hints.osHint,
+    ramGB: nextRam,
+    storageFreeGB:
+      hints.freeStorageGB !== null && hints.freeStorageGB > activeRig.storageFreeGB
+        ? hints.freeStorageGB
+        : activeRig.storageFreeGB,
   };
 }

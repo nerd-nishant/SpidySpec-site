@@ -5,7 +5,7 @@ import { VerdictBadge } from '../components/VerdictBadge';
 import { CPU_MAP, CPU_OPTIONS, GPU_MAP, GPU_OPTIONS } from '../data/hardwareTiers';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
-import { detectBrowserHardwareHints } from '../lib/compatibility/browserDetect';
+import { applyHardwareHintsToRig, detectBrowserHardwareHints } from '../lib/compatibility/browserDetect';
 import { fastUpgradeDelta, fastVerdict } from '../lib/compatibility/fastCatalog';
 import { encodeRigToQuery } from '../lib/compatibility/rigStorage';
 import type { OsOption, UserRigProfile } from '../types/catalog';
@@ -19,6 +19,7 @@ export function MyRigPage() {
   const {
     rigs,
     activeRig,
+    hasConfiguredDevice,
     markDeviceConfigured,
     setActiveRigId,
     updateRig,
@@ -124,40 +125,22 @@ export function MyRigPage() {
     try {
       const detected = await detectBrowserHardwareHints();
       setDetectedHints(detected);
-      const nextRam =
-        !detected.ramIsCapped && detected.deviceMemoryHintGB
-          ? detected.deviceMemoryHintGB
-          : detected.deviceMemoryHintGB && detected.deviceMemoryHintGB > activeRig.ramGB
-          ? detected.deviceMemoryHintGB
-          : activeRig.ramGB;
-
-      if (detected.detectionSource === 'Local System Scan' || detected.matchedGpuId) {
-        updateRig({
-          ...activeRig,
-          cpuId: detected.suggestedCpuId ?? activeRig.cpuId,
-          gpuId: detected.matchedGpuId ?? activeRig.gpuId,
-          detectedCpuName: detected.cleanCpuName ?? undefined,
-          detectedGpuName: detected.cleanGpuName ?? undefined,
-          os: detected.osHint,
-          ramGB: nextRam,
-          storageFreeGB:
-            detected.freeStorageGB !== null && detected.freeStorageGB > activeRig.storageFreeGB
-              ? detected.freeStorageGB
-              : activeRig.storageFreeGB,
-        });
+      const mergedRig = applyHardwareHintsToRig(activeRig, detected, hasConfiguredDevice);
+      if (mergedRig) {
+        updateRig(mergedRig);
       }
 
       if (detected.detectionSource === 'Local System Scan') {
         triggerToast(
           'DETECTED',
-          `${detected.cleanCpuName ?? CPU_MAP.get(detected.suggestedCpuId ?? '')?.label} • ${
-            detected.cleanGpuName ?? GPU_MAP.get(detected.matchedGpuId ?? '')?.label
-          } • ${nextRam} GB`
+          `${detected.cleanCpuName ?? CPU_MAP.get(mergedRig?.cpuId ?? '')?.label} • ${
+            detected.cleanGpuName ?? GPU_MAP.get(mergedRig?.gpuId ?? '')?.label
+          } • ${mergedRig?.ramGB ?? activeRig.ramGB} GB`
         );
       } else if (detected.matchedGpuId) {
         triggerToast(
           detected.gpuConfidence === 'exact' ? 'EXACT GPU' : 'CLOSEST GPU',
-          `${detected.cleanGpuName ?? GPU_MAP.get(detected.matchedGpuId)?.label} (${detected.detectionSource})`
+          `${detected.cleanGpuName ?? GPU_MAP.get(detected.matchedGpuId)?.label} (${detected.detectionSource}) • Pick exact CPU below`
         );
       } else {
         triggerToast(
@@ -412,14 +395,14 @@ export function MyRigPage() {
                   : 'GPU MASKED BY BROWSER'}
               </span>
             </div>
-            {(detectedHints.cleanCpuName || detectedHints.rawCpuName) && (
-              <div className="text-slate-300">
-                <span className="text-slate-500">Your CPU:</span>{' '}
-                <span className="font-mono-tabular text-white">
-                  {detectedHints.cleanCpuName ?? detectedHints.rawCpuName}
-                </span>
-              </div>
-            )}
+            <div className="text-slate-300">
+              <span className="text-slate-500">Your CPU:</span>{' '}
+              <span className="font-mono-tabular text-white">
+                {detectedHints.cleanCpuName || detectedHints.rawCpuName
+                  ? detectedHints.cleanCpuName ?? detectedHints.rawCpuName
+                  : 'Hidden by browser (HTTPS browsers do not expose CPU model names — select your exact Laptop/Desktop CPU below)'}
+              </span>
+            </div>
             <div className="text-slate-300">
               <span className="text-slate-500">Your GPU:</span>{' '}
               <span className="font-mono-tabular text-white">
