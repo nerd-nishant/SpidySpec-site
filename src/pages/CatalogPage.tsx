@@ -10,6 +10,8 @@ import {
   applyHardwareHintsToRig,
   detectBrowserHardwareHints,
   getEffectiveHardwareSummary,
+  isExactDetectionSource,
+  isSpidySpecExtensionInstalled,
   type BrowserHardwareHints,
 } from '../lib/compatibility/browserDetect';
 import { fastVerdict } from '../lib/compatibility/fastCatalog';
@@ -66,12 +68,14 @@ export function CatalogPage() {
   }, [queryInput]);
 
   useEffect(() => {
-    if (hasConfiguredDevice) return;
+    const extInstalled = isSpidySpecExtensionInstalled();
+    if (hasConfiguredDevice && !extInstalled) return;
     let cancelled = false;
     detectBrowserHardwareHints()
       .then((hints) => {
         if (cancelled) return;
-        const merged = applyHardwareHintsToRig(activeRig, hints, false);
+        const preserveManualCpu = hasConfiguredDevice && !isExactDetectionSource(hints.detectionSource);
+        const merged = applyHardwareHintsToRig(activeRig, hints, preserveManualCpu);
         if (merged) {
           setLastHints(hints);
           updateRig(merged);
@@ -83,7 +87,7 @@ export function CatalogPage() {
     return () => {
       cancelled = true;
     };
-    // Run only once on initial unconfigured page load
+    // Run on initial mount when unconfigured or extension is active
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -161,27 +165,28 @@ export function CatalogPage() {
     try {
       const hints = await detectBrowserHardwareHints();
       setLastHints(hints);
-      const mergedRig = applyHardwareHintsToRig(activeRig, hints, hasConfiguredDevice);
+      const exactScan = isExactDetectionSource(hints.detectionSource);
+      const mergedRig = applyHardwareHintsToRig(activeRig, hints, hasConfiguredDevice && !exactScan);
       if (mergedRig) {
         updateRig(mergedRig);
       }
 
-      if (hints.detectionSource === 'Local System Scan') {
+      if (exactScan) {
         triggerToast(
           'DETECTED',
           `${hints.cleanCpuName ?? CPU_MAP.get(mergedRig?.cpuId ?? '')?.label} • ${
             hints.cleanGpuName ?? GPU_MAP.get(mergedRig?.gpuId ?? '')?.label
-          } • ${mergedRig?.ramGB ?? activeRig.ramGB} GB`
+          } • ${mergedRig?.ramGB ?? activeRig.ramGB} GB (${hints.detectionSource})`
         );
       } else if (hints.matchedGpuId) {
         triggerToast(
           hints.gpuConfidence === 'exact' ? 'EXACT GPU' : 'CLOSEST GPU',
-          `${hints.cleanGpuName ?? GPU_MAP.get(hints.matchedGpuId)?.label} (${hints.detectionSource}) • Select exact CPU in Set Up My Device`
+          `${hints.cleanGpuName ?? GPU_MAP.get(hints.matchedGpuId)?.label} (${hints.detectionSource}) • Install Extension for exact CPU`
         );
       } else {
         triggerToast(
           'MASKED GPU',
-          'Browser privacy shields hid your GPU. Allow fingerprinting for this site or pick GPU manually.'
+          'Browser privacy shields hid your GPU. Install SpidySpec Extension or select GPU.'
         );
       }
     } finally {
@@ -233,7 +238,7 @@ export function CatalogPage() {
             className="inline-flex cursor-pointer items-center gap-1.5 border border-white/25 bg-[#0E0F1A] px-4 py-2.5 font-display text-xs font-bold italic tracking-wider text-slate-200 uppercase hover:border-[#00E5FF] hover:text-[#00E5FF] disabled:opacity-60"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#FFD600]" />
-            {detecting ? 'Scanning...' : 'Auto-Detect Hardware'}
+            {detecting ? 'Detecting...' : 'Detect My PC'}
           </button>
 
           {hasConfiguredDevice && (
@@ -255,31 +260,29 @@ export function CatalogPage() {
             <span className="font-bold text-[#00E5FF] uppercase">{lastHints.detectionSource}:</span>
             <span>
               <span className="text-slate-400">CPU:</span>{' '}
-              <strong className="text-white">{hwSummary.cpuLabel}</strong>{' '}
-              <span className={hwSummary.cpuStatus === 'Detected' ? 'text-[#22E56D]' : 'text-slate-400'}>
-                ({hwSummary.cpuStatus})
-              </span>
+              <strong className="text-white">{hwSummary.cpuLabel}</strong>
+              {hwSummary.cpuStatus === 'Estimated' && (
+                <span className="text-amber-300"> (Estimated)</span>
+              )}
             </span>
             <span>
               <span className="text-slate-400">GPU:</span>{' '}
-              <strong className="text-white">{hwSummary.gpuLabel}</strong>{' '}
-              <span className={hwSummary.gpuStatus === 'Masked' ? 'text-[#FFD600]' : 'text-[#22E56D]'}>
-                ({hwSummary.gpuStatus})
-              </span>
+              <strong className="text-white">{hwSummary.gpuLabel}</strong>
+              {hwSummary.gpuStatus === 'Masked' && (
+                <span className="text-[#FFD600]"> (Masked)</span>
+              )}
             </span>
             <span>
               <span className="text-slate-400">RAM:</span>{' '}
-              <strong className="text-white">{hwSummary.ramGB} GB</strong>{' '}
-              <span className="text-slate-400">({hwSummary.ramStatus})</span>
+              <strong className="text-white">{hwSummary.ramGB} GB</strong>
+              {hwSummary.ramStatus === 'Browser Cap' && (
+                <span className="text-slate-400"> (Browser Cap)</span>
+              )}
             </span>
             <span>{lastHints.osHint}</span>
             {(!lastHints.cleanCpuName || !lastHints.matchedGpuId) && (
               <Link to="/my-rig?scanner=1" className="text-[#00E5FF] underline">
-                {hwSummary.gpuStatus === 'Masked'
-                  ? 'Run Local Scanner or select GPU →'
-                  : hwSummary.cpuStatus === 'Saved'
-                  ? 'Edit or run Local Scanner →'
-                  : 'Use Local Scanner or pick exact CPU →'}
+                Install Chrome Extension / Local Scanner for exact PC specs →
               </Link>
             )}
           </div>

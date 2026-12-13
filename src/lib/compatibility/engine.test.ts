@@ -10,8 +10,10 @@ import { fastUpgradeDelta, fastVerdict, precomputeAllScores } from './fastCatalo
 import { decodeRigFromSearch, encodeRigToQuery } from './rigStorage';
 import {
   applyHardwareHintsToRig,
+  buildHintsFromLocalResponse,
   cleanHardwareDisplayName,
   getEffectiveHardwareSummary,
+  isExactDetectionSource,
   isMaskedRenderer,
   matchCpuFromString,
   matchGpuFromRenderer,
@@ -317,10 +319,25 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
       osHint: 'Windows 11',
     });
     expect(consistentSummary.cpuLabel).toBe('Intel Core i5-12450H (Laptop)');
-    expect(consistentSummary.cpuStatus).toBe('Saved');
+    expect(consistentSummary.cpuStatus).toBe('Manual');
     expect(consistentSummary.gpuLabel).toBe('NVIDIA GeForce RTX 3050 A Laptop GPU');
     expect(consistentSummary.gpuStatus).toBe('Detected');
     expect(consistentSummary.ramGB).toBe(16);
-    expect(consistentSummary.ramStatus).toBe('Saved');
+    expect(consistentSummary.ramStatus).toBe('Manual');
+
+    const extHints = buildHintsFromLocalResponse(
+      {
+        cpuRaw: 'AMD Ryzen 5 7235HS',
+        gpusRaw: ['NVIDIA GeForce RTX 3050 A Laptop GPU'],
+        threads: 8,
+        ramGB: 16,
+        os: 'Windows 11',
+      },
+      'Chrome Extension'
+    );
+    expect(extHints?.detectionSource).toBe('Chrome Extension');
+    expect(isExactDetectionSource('Chrome Extension')).toBe(true);
+    expect(extHints?.suggestedCpuId).toBe('amd-r5-7235hs');
+    expect(extHints?.matchedGpuId).toBe('nvidia-rtx-3050a-laptop');
   });
 });

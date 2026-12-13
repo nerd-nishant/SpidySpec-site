@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SpidySpec Hardware Detector</title>
+    <style>
+      body {
+        margin: 0;
+        width: 340px;
+        background: #08080f;
+        color: #f5f6fa;
+        font-family: system-ui, -apple-system, sans-serif;
+        padding: 14px;
+        box-sizing: border-box;
+      }
+      .title {
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 0.05em;
+        font-size: 16px;
+        color: #00e5ff;
+        text-transform: uppercase;
+      }
+      .title span {
+        color: #ff2242;
+      }
+      .card {
+        margin-top: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: #0e0f1a;
+        padding: 10px;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .label {
+        color: #94a3b8;
+        font-size: 10px;
+        text-transform: uppercase;
+        font-weight: 700;
+      }
+      .val {
+        color: #ffffff;
+        font-weight: 600;
+        word-break: break-word;
+      }
+      .row {
+        margin-bottom: 6px;
+      }
+      .row:last-child {
+        margin-bottom: 0;
+      }
+      .actions {
+        margin-top: 10px;
+        display: flex;
+        gap: 8px;
+      }
+      button {
+        flex: 1;
+        cursor: pointer;
+        border: 1px solid #00e5ff;
+        background: rgba(0, 229, 255, 0.12);
+        color: #00e5ff;
+        padding: 7px 10px;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+      }
+      button.primary {
+        border-color: #ff2242;
+        background: #ff2242;
+        color: #ffffff;
+      }
+      .hint {
+        margin-top: 8px;
+        font-size: 11px;
+        color: #94a3b8;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="title">SPIDY<span>SPEC</span> DETECTOR</div>
+    <div class="card">
+      <div class="row">
+        <div class="label">Processor</div>
+        <div id="cpu" class="val">Scanning...</div>
+      </div>
+      <div class="row">
+        <div class="label">Graphics Card</div>
+        <div id="gpu" class="val">Scanning...</div>
+      </div>
+      <div class="row">
+        <div class="label">Memory &amp; OS</div>
+        <div id="mem" class="val">Scanning...</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="refreshBtn" class="primary" type="button">Rescan PC</button>
+      <button id="copyBtn" type="button">Copy JSON</button>
+    </div>
+    <div id="status" class="hint">Open SpidySpec and click "Detect My PC" to auto-sync.</div>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -8,7 +8,7 @@ export interface BrowserHardwareHints {
   rawCpuName: string | null;
   cleanGpuName: string | null;
   cleanCpuName: string | null;
-  detectionSource: 'Local System Scan' | 'WebGPU' | 'WebGL2' | 'WebGL' | 'None';
+  detectionSource: 'Local System Scan' | 'Chrome Extension' | 'WebGPU' | 'WebGL2' | 'WebGL' | 'None';
   gpuConfidence: GpuMatchConfidence;
   cpuConfidence: 'exact' | 'estimated';
   matchedGpuId: string | null;
@@ -322,7 +322,10 @@ function sanitizeHardwareString(raw: unknown): string | undefined {
   return cleaned || undefined;
 }
 
-export function buildHintsFromLocalResponse(data: LocalHardwareResponse): BrowserHardwareHints | null {
+export function buildHintsFromLocalResponse(
+  data: LocalHardwareResponse,
+  source: 'Local System Scan' | 'Chrome Extension' = 'Local System Scan'
+): BrowserHardwareHints | null {
   const cpuRaw = sanitizeHardwareString(data.cpuRaw);
   const gpusRaw = Array.isArray(data.gpusRaw)
     ? data.gpusRaw.map(sanitizeHardwareString).filter((x): x is string => Boolean(x))
@@ -368,7 +371,7 @@ export function buildHintsFromLocalResponse(data: LocalHardwareResponse): Browse
     rawCpuName: cpuRaw ?? null,
     cleanGpuName: cleanHardwareDisplayName(bestGpuRaw),
     cleanCpuName: cleanHardwareDisplayName(cpuRaw),
-    detectionSource: 'Local System Scan',
+    detectionSource: source,
     gpuConfidence: bestGpuConf,
     cpuConfidence: cpuMatch.cpuId ? cpuMatch.confidence : 'estimated',
     matchedGpuId: bestGpuId,
@@ -382,6 +385,53 @@ export function buildHintsFromLocalResponse(data: LocalHardwareResponse): Browse
 }
 
 /**
+ * Checks whether the SpidySpec Chrome/Brave hardware extension injected its marker on documentElement.
+ */
+export function isSpidySpecExtensionInstalled(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    Boolean(document.documentElement?.dataset?.spidyspecExtension)
+  );
+}
+
+/**
+ * Queries the SpidySpec Chrome/Brave MV3 extension via same-origin window.postMessage.
+ */
+async function tryChromeExtensionDetection(): Promise<BrowserHardwareHints | null> {
+  if (typeof window === 'undefined' || !isSpidySpecExtensionInstalled()) return null;
+
+  return new Promise((resolve) => {
+    const requestId = `sp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    let settled = false;
+
+    const cleanup = (timerId: number) => {
+      window.clearTimeout(timerId);
+      window.removeEventListener('message', onMessage);
+    };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const msg = event.data as { type?: string; requestId?: string; payload?: LocalHardwareResponse | null } | null;
+      if (!msg || msg.type !== 'SPIDYSPEC_SCAN_RESULT' || msg.requestId !== requestId) return;
+      if (settled) return;
+      settled = true;
+      cleanup(timer);
+      resolve(msg.payload ? buildHintsFromLocalResponse(msg.payload, 'Chrome Extension') : null);
+    };
+
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup(timer);
+      resolve(null);
+    }, 1200);
+
+    window.addEventListener('message', onMessage);
+    window.postMessage({ type: 'SPIDYSPEC_SCAN_REQUEST', requestId }, window.location.origin);
+  });
+}
+
+/**
  * Parses a pasted JSON payload printed by spidyspec-scanner.ps1 cleanly and safely.
  */
 export function parseLocalHardwarePayload(rawText: string): BrowserHardwareHints | null {
@@ -390,7 +440,7 @@ export function parseLocalHardwarePayload(rawText: string): BrowserHardwareHints
   try {
     const parsed = JSON.parse(trimmed) as LocalHardwareResponse;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    return buildHintsFromLocalResponse(parsed);
+    return buildHintsFromLocalResponse(parsed, 'Local System Scan');
   } catch {
     return null;
   }
@@ -406,7 +456,7 @@ async function fetchLocalScanUrl(url: string, timeoutMs: number): Promise<Browse
     const ctype = (res.headers.get('content-type') || '').toLowerCase();
     if (!ctype.includes('application/json')) return null;
     const data = (await res.json()) as LocalHardwareResponse;
-    return buildHintsFromLocalResponse(data);
+    return buildHintsFromLocalResponse(data, 'Local System Scan');
   } catch {
     return null;
   }
@@ -422,11 +472,14 @@ async function tryLocalHardwareEndpoint(): Promise<BrowserHardwareHints | null> 
     if (devScan) return devScan;
   }
 
+  const extScan = await tryChromeExtensionDetection();
+  if (extScan) return extScan;
+
   return fetchLocalScanUrl(LOCAL_SCANNER_ENDPOINT, 1400);
 }
 
 export async function detectBrowserHardwareHints(): Promise<BrowserHardwareHints> {
-  // 1. Try local exact system scanner first (eliminates browser 8 GB RAM cap & exposes exact CPU/GPU)
+  // 1. Try local dev scanner, Chrome/Brave extension, or Windows helper first
   const localScan = await tryLocalHardwareEndpoint();
   if (localScan) return localScan;
 
@@ -551,13 +604,17 @@ export async function detectBrowserHardwareHints(): Promise<BrowserHardwareHints
  * Merges detected hardware hints into the user's rig profile without clobbering
  * their manually selected CPU when browser privacy limits hide exact CPU identity.
  */
+export function isExactDetectionSource(source: BrowserHardwareHints['detectionSource']): boolean {
+  return source === 'Local System Scan' || source === 'Chrome Extension';
+}
+
 export function applyHardwareHintsToRig(
   activeRig: UserRigProfile,
   hints: BrowserHardwareHints,
   preserveExistingCpu: boolean
 ): UserRigProfile | null {
-  const isLocalScan = hints.detectionSource === 'Local System Scan';
-  if (!isLocalScan && !hints.matchedGpuId) {
+  const isExactScan = isExactDetectionSource(hints.detectionSource);
+  if (!isExactScan && !hints.matchedGpuId) {
     return null;
   }
 
@@ -598,23 +655,22 @@ export function applyHardwareHintsToRig(
 
 export interface EffectiveHardwareSummary {
   cpuLabel: string;
-  cpuStatus: 'Detected' | 'Saved' | 'Estimated';
+  cpuStatus: 'Detected' | 'Manual' | 'Estimated';
   gpuLabel: string;
-  gpuStatus: 'Detected' | 'Saved' | 'Masked';
+  gpuStatus: 'Detected' | 'Manual' | 'Masked';
   ramGB: number;
-  ramStatus: 'Detected' | 'Saved' | 'Browser Cap';
+  ramStatus: 'Detected' | 'Manual' | 'Browser Cap';
 }
 
 /**
- * Produces one consistent CPU/GPU/RAM + status readout shared across hero and scan panels
- * so saved CPUs are never displayed as "Hidden by browser" right below the active PC header.
+ * Produces one consistent CPU/GPU/RAM + status readout shared across hero and scan panels.
  */
 export function getEffectiveHardwareSummary(
   activeRig: UserRigProfile,
   hasConfiguredDevice: boolean,
   hints: BrowserHardwareHints | null
 ): EffectiveHardwareSummary {
-  const savedCpuLabel =
+  const activeCpuLabel =
     (activeRig.detectedCpuName && !isMaskedRenderer(activeRig.detectedCpuName)
       ? activeRig.detectedCpuName
       : null) ??
@@ -622,11 +678,11 @@ export function getEffectiveHardwareSummary(
     activeRig.cpuId;
 
   const cpuDetectedExact = Boolean(hints?.cleanCpuName || activeRig.detectedCpuName);
-  const cpuLabel = hints?.cleanCpuName ?? savedCpuLabel;
+  const cpuLabel = hints?.cleanCpuName ?? activeCpuLabel;
   const cpuStatus: EffectiveHardwareSummary['cpuStatus'] = cpuDetectedExact
     ? 'Detected'
     : hasConfiguredDevice
-    ? 'Saved'
+    ? 'Manual'
     : 'Estimated';
 
   const safeStoredGpu =
@@ -638,12 +694,12 @@ export function getEffectiveHardwareSummary(
     ? hints.cleanGpuName ?? GPU_MAP.get(hints.matchedGpuId)?.label ?? activeRig.gpuId
     : safeStoredGpu ?? GPU_MAP.get(activeRig.gpuId)?.label ?? activeRig.gpuId;
 
-  let gpuStatus: EffectiveHardwareSummary['gpuStatus'] = hasConfiguredDevice ? 'Saved' : 'Detected';
+  let gpuStatus: EffectiveHardwareSummary['gpuStatus'] = hasConfiguredDevice ? 'Manual' : 'Detected';
   let gpuLabel = gpuMatchedLabel;
   if (hints?.matchedGpuId || safeStoredGpu) {
     gpuStatus = 'Detected';
   } else if (hints && !hints.matchedGpuId) {
-    gpuStatus = hasConfiguredDevice ? 'Saved' : 'Masked';
+    gpuStatus = hasConfiguredDevice ? 'Manual' : 'Masked';
     if (!hasConfiguredDevice) {
       gpuLabel = 'Hidden by browser';
     }
@@ -653,7 +709,7 @@ export function getEffectiveHardwareSummary(
     hints && !hints.ramIsCapped && hints.deviceMemoryHintGB
       ? 'Detected'
       : hasConfiguredDevice
-      ? 'Saved'
+      ? 'Manual'
       : 'Browser Cap';
 
   return {
