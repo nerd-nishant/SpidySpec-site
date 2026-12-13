@@ -312,56 +312,117 @@ interface LocalHardwareResponse {
   os?: OsOption;
 }
 
-async function tryLocalHardwareEndpoint(): Promise<BrowserHardwareHints | null> {
-  try {
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 2200);
-    const res = await fetch('/api/local-hardware', { signal: ctrl.signal, cache: 'no-store' });
-    window.clearTimeout(timer);
-    if (!res.ok) return null;
-    const data = (await res.json()) as LocalHardwareResponse;
-    if (!data.cpuRaw && (!data.gpusRaw || data.gpusRaw.length === 0)) return null;
+export const LOCAL_SCANNER_ENDPOINT = 'http://127.0.0.1:47821/hardware';
 
-    // Pick highest-scoring GPU if multiple adapters exist (e.g. iGPU + RTX Laptop)
-    let bestGpuId: string | null = null;
-    let bestGpuRaw: string | null = data.gpusRaw?.[0] ?? null;
-    let bestGpuConf: GpuMatchConfidence = 'unavailable';
-    let bestGpuScore = -1;
+const VALID_OS_OPTIONS: OsOption[] = ['Windows 11', 'Windows 10', 'Windows 8.1', 'Windows 7', 'Linux / SteamOS'];
 
-    for (const raw of data.gpusRaw || []) {
-      const m = matchGpuFromRenderer(raw);
-      const score = m.gpuId ? GPU_MAP.get(m.gpuId)?.score ?? 0 : -1;
-      if (score > bestGpuScore) {
-        bestGpuScore = score;
-        bestGpuId = m.gpuId;
-        bestGpuRaw = raw;
-        bestGpuConf = m.confidence;
-      }
+function sanitizeHardwareString(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  return cleaned || undefined;
+}
+
+export function buildHintsFromLocalResponse(data: LocalHardwareResponse): BrowserHardwareHints | null {
+  const cpuRaw = sanitizeHardwareString(data.cpuRaw);
+  const gpusRaw = Array.isArray(data.gpusRaw)
+    ? data.gpusRaw.map(sanitizeHardwareString).filter((x): x is string => Boolean(x))
+    : [];
+
+  if (!cpuRaw && gpusRaw.length === 0) return null;
+
+  // Pick highest-scoring GPU if multiple adapters exist (e.g. iGPU + RTX Laptop)
+  let bestGpuId: string | null = null;
+  let bestGpuRaw: string | null = gpusRaw[0] ?? null;
+  let bestGpuConf: GpuMatchConfidence = 'unavailable';
+  let bestGpuScore = -1;
+
+  for (const raw of gpusRaw) {
+    const m = matchGpuFromRenderer(raw);
+    const score = m.gpuId ? GPU_MAP.get(m.gpuId)?.score ?? 0 : -1;
+    if (score > bestGpuScore) {
+      bestGpuScore = score;
+      bestGpuId = m.gpuId;
+      bestGpuRaw = raw;
+      bestGpuConf = m.confidence;
     }
+  }
 
-    const cpuMatch = data.cpuRaw ? matchCpuFromString(data.cpuRaw) : { cpuId: null, confidence: 'estimated' as const };
-    const suggestedCpuId =
-      cpuMatch.cpuId ?? suggestCpuFromSignals(data.threads ?? null, bestGpuId, bestGpuRaw);
+  const threadsNum = Number(data.threads);
+  const threads = Number.isFinite(threadsNum) && threadsNum > 0 ? Math.min(256, Math.round(threadsNum)) : null;
 
-    return {
-      rawGpuRenderer: bestGpuRaw,
-      rawCpuName: data.cpuRaw ?? null,
-      cleanGpuName: cleanHardwareDisplayName(bestGpuRaw),
-      cleanCpuName: cleanHardwareDisplayName(data.cpuRaw),
-      detectionSource: 'Local System Scan',
-      gpuConfidence: bestGpuConf,
-      cpuConfidence: cpuMatch.cpuId ? cpuMatch.confidence : 'estimated',
-      matchedGpuId: bestGpuId,
-      suggestedCpuId,
-      logicalCores: data.threads ?? null,
-      deviceMemoryHintGB: data.ramGB ?? null,
-      ramIsCapped: false,
-      freeStorageGB: data.freeStorageGB ?? null,
-      osHint: data.os ?? 'Windows 11',
-    };
+  const ramNum = Number(data.ramGB);
+  const ramGB = Number.isFinite(ramNum) && ramNum >= 2 ? Math.min(512, Math.round(ramNum)) : null;
+
+  const stoNum = data.freeStorageGB === null || data.freeStorageGB === undefined ? NaN : Number(data.freeStorageGB);
+  const freeStorageGB = Number.isFinite(stoNum) && stoNum >= 1 ? Math.min(64000, Math.round(stoNum)) : null;
+
+  const osHint: OsOption =
+    data.os && VALID_OS_OPTIONS.includes(data.os) ? data.os : 'Windows 11';
+
+  const cpuMatch = cpuRaw ? matchCpuFromString(cpuRaw) : { cpuId: null, confidence: 'estimated' as const };
+  const suggestedCpuId =
+    cpuMatch.cpuId ?? suggestCpuFromSignals(threads, bestGpuId, bestGpuRaw);
+
+  return {
+    rawGpuRenderer: bestGpuRaw,
+    rawCpuName: cpuRaw ?? null,
+    cleanGpuName: cleanHardwareDisplayName(bestGpuRaw),
+    cleanCpuName: cleanHardwareDisplayName(cpuRaw),
+    detectionSource: 'Local System Scan',
+    gpuConfidence: bestGpuConf,
+    cpuConfidence: cpuMatch.cpuId ? cpuMatch.confidence : 'estimated',
+    matchedGpuId: bestGpuId,
+    suggestedCpuId,
+    logicalCores: threads,
+    deviceMemoryHintGB: ramGB,
+    ramIsCapped: false,
+    freeStorageGB,
+    osHint,
+  };
+}
+
+/**
+ * Parses a pasted JSON payload printed by spidyspec-scanner.ps1 cleanly and safely.
+ */
+export function parseLocalHardwarePayload(rawText: string): BrowserHardwareHints | null {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed || trimmed.length > 4096) return null;
+  try {
+    const parsed = JSON.parse(trimmed) as LocalHardwareResponse;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return buildHintsFromLocalResponse(parsed);
   } catch {
     return null;
   }
+}
+
+async function fetchLocalScanUrl(url: string, timeoutMs: number): Promise<BrowserHardwareHints | null> {
+  try {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ctype.includes('application/json')) return null;
+    const data = (await res.json()) as LocalHardwareResponse;
+    return buildHintsFromLocalResponse(data);
+  } catch {
+    return null;
+  }
+}
+
+async function tryLocalHardwareEndpoint(): Promise<BrowserHardwareHints | null> {
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  if (isLocalHost) {
+    const devScan = await fetchLocalScanUrl('/api/local-hardware', 2200);
+    if (devScan) return devScan;
+  }
+
+  return fetchLocalScanUrl(LOCAL_SCANNER_ENDPOINT, 1400);
 }
 
 export async function detectBrowserHardwareHints(): Promise<BrowserHardwareHints> {

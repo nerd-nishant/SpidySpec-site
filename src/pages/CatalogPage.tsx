@@ -246,8 +246,8 @@ export function CatalogPage() {
               <>
                 <span className="text-slate-400">CPU:</span>{' '}
                 <strong className="text-amber-300">Hidden by browser</strong>{' '}
-                <Link to="/my-rig" className="text-[#00E5FF] underline">
-                  (pick exact CPU →)
+                <Link to="/my-rig?scanner=1" className="text-[#00E5FF] underline">
+                  (use Local Scanner or pick CPU →)
                 </Link>{' '}
                 ·{' '}
               </>
@@ -261,8 +261,8 @@ export function CatalogPage() {
             {!lastHints.matchedGpuId && (
               <>
                 {' · '}
-                <Link to="/my-rig" className="text-[#FFD600] underline">
-                  Allow fingerprinting in Shields &amp; retry, or select GPU manually →
+                <Link to="/my-rig?scanner=1" className="text-[#FFD600] underline">
+                  Run Local Scanner (Brave Shields safe) or select GPU →
                 </Link>
               </>
             )}

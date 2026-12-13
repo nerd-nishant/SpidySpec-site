@@ -1,20 +1,27 @@
-import { Check, Copy, Download, Laptop, Monitor, Plus, Search, Sparkles, Trash2, Zap } from 'lucide-react';
+import { Check, Copy, Download, Laptop, Monitor, Plus, Search, Sparkles, Terminal, Trash2, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { VerdictBadge } from '../components/VerdictBadge';
 import { CPU_MAP, CPU_OPTIONS, GPU_MAP, GPU_OPTIONS } from '../data/hardwareTiers';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
-import { applyHardwareHintsToRig, detectBrowserHardwareHints } from '../lib/compatibility/browserDetect';
+import {
+  applyHardwareHintsToRig,
+  detectBrowserHardwareHints,
+  parseLocalHardwarePayload,
+} from '../lib/compatibility/browserDetect';
 import { fastUpgradeDelta, fastVerdict } from '../lib/compatibility/fastCatalog';
 import { encodeRigToQuery } from '../lib/compatibility/rigStorage';
 import type { OsOption, UserRigProfile } from '../types/catalog';
 
 const RAM_CHOICES = [4, 6, 8, 12, 16, 24, 32, 48, 64];
 const OS_CHOICES: OsOption[] = ['Windows 11', 'Windows 10', 'Windows 8.1', 'Windows 7', 'Linux / SteamOS'];
+const SCANNER_RUN_CMD =
+  'powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\\Downloads\\spidyspec-scanner.ps1"';
 type FormFactorFilter = 'all' | 'laptop' | 'desktop';
 
 export function MyRigPage() {
+  const [searchParams] = useSearchParams();
   const { games, scoreMap } = useCatalog();
   const {
     rigs,
@@ -32,6 +39,9 @@ export function MyRigPage() {
   const [partSearch, setPartSearch] = useState('');
   const [listQuery, setListQuery] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showScannerHelper, setShowScannerHelper] = useState(() => searchParams.get('scanner') === '1');
+  const [scanJsonInput, setScanJsonInput] = useState('');
+  const [copiedScannerCmd, setCopiedScannerCmd] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [detectedHints, setDetectedHints] = useState<Awaited<ReturnType<typeof detectBrowserHardwareHints>> | null>(null);
@@ -120,37 +130,63 @@ export function MyRigPage() {
     triggerToast('SAVED', `Saved device: ${GPU_MAP.get(activeRig.gpuId)?.label}`);
   };
 
+  const applyDetectedHints = (detected: Awaited<ReturnType<typeof detectBrowserHardwareHints>>) => {
+    setDetectedHints(detected);
+    const mergedRig = applyHardwareHintsToRig(activeRig, detected, hasConfiguredDevice);
+    if (mergedRig) {
+      updateRig(mergedRig);
+    }
+
+    if (detected.detectionSource === 'Local System Scan') {
+      triggerToast(
+        'DETECTED',
+        `${detected.cleanCpuName ?? CPU_MAP.get(mergedRig?.cpuId ?? '')?.label} • ${
+          detected.cleanGpuName ?? GPU_MAP.get(mergedRig?.gpuId ?? '')?.label
+        } • ${mergedRig?.ramGB ?? activeRig.ramGB} GB`
+      );
+    } else if (detected.matchedGpuId) {
+      triggerToast(
+        detected.gpuConfidence === 'exact' ? 'EXACT GPU' : 'CLOSEST GPU',
+        `${detected.cleanGpuName ?? GPU_MAP.get(detected.matchedGpuId)?.label} (${detected.detectionSource}) • Pick exact CPU below or use Local Scanner`
+      );
+    } else {
+      setShowScannerHelper(true);
+      triggerToast(
+        'MASKED GPU',
+        'Browser shields hid hardware. Use the Windows Local Scanner below or pick GPU manually.'
+      );
+    }
+  };
+
   const handleBrowserScan = async () => {
     setDetecting(true);
     try {
       const detected = await detectBrowserHardwareHints();
-      setDetectedHints(detected);
-      const mergedRig = applyHardwareHintsToRig(activeRig, detected, hasConfiguredDevice);
-      if (mergedRig) {
-        updateRig(mergedRig);
-      }
-
-      if (detected.detectionSource === 'Local System Scan') {
-        triggerToast(
-          'DETECTED',
-          `${detected.cleanCpuName ?? CPU_MAP.get(mergedRig?.cpuId ?? '')?.label} • ${
-            detected.cleanGpuName ?? GPU_MAP.get(mergedRig?.gpuId ?? '')?.label
-          } • ${mergedRig?.ramGB ?? activeRig.ramGB} GB`
-        );
-      } else if (detected.matchedGpuId) {
-        triggerToast(
-          detected.gpuConfidence === 'exact' ? 'EXACT GPU' : 'CLOSEST GPU',
-          `${detected.cleanGpuName ?? GPU_MAP.get(detected.matchedGpuId)?.label} (${detected.detectionSource}) • Pick exact CPU below`
-        );
-      } else {
-        triggerToast(
-          'MASKED GPU',
-          'Browser privacy shields hid your GPU. Allow fingerprinting for this site or pick GPU below.'
-        );
-      }
+      applyDetectedHints(detected);
     } finally {
       setDetecting(false);
     }
+  };
+
+  const handleCopyScannerCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(SCANNER_RUN_CMD);
+      setCopiedScannerCmd(true);
+      triggerToast('COPIED', 'PowerShell run command copied');
+      window.setTimeout(() => setCopiedScannerCmd(false), 2000);
+    } catch {
+      triggerToast('RUN COMMAND', SCANNER_RUN_CMD);
+    }
+  };
+
+  const handleApplyPastedScan = () => {
+    const parsed = parseLocalHardwarePayload(scanJsonInput);
+    if (!parsed) {
+      triggerToast('INVALID SCAN', 'Paste the single-line JSON printed by spidyspec-scanner.ps1');
+      return;
+    }
+    applyDetectedHints(parsed);
+    setScanJsonInput('');
   };
 
   const handleCopyShareUrl = async () => {
@@ -368,12 +404,95 @@ export function MyRigPage() {
 
           <button
             type="button"
+            onClick={() => setShowScannerHelper((s) => !s)}
+            className="inline-flex cursor-pointer items-center gap-1.5 border border-[#00E5FF]/50 bg-[#0E0F1A] px-4 py-2.5 font-display text-xs font-bold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/10"
+          >
+            <Terminal className="h-3.5 w-3.5" />
+            {showScannerHelper ? 'Hide Local Scanner' : 'Local Scanner (Exact CPU + GPU)'}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowAdvanced((s) => !s)}
             className="cursor-pointer border border-white/20 bg-[#0E0F1A] px-4 py-2.5 font-display text-xs font-bold italic text-slate-300 uppercase hover:border-white/50"
           >
             {showAdvanced ? 'Hide Disk / Profiles' : 'Storage, OS & Profiles'}
           </button>
         </div>
+
+        {showScannerHelper && (
+          <div className="mt-4 sp-rec-card p-4 text-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-display text-sm font-extrabold italic text-[#FF2E93] uppercase">
+                  Windows Local Scanner Helper (Works with Brave Shields ON)
+                </div>
+                <p className="mt-0.5 text-slate-400">
+                  Reads exact Windows CPU, GPU(s), RAM &amp; free disk locally via CIM on{' '}
+                  <code className="text-slate-200">127.0.0.1:47821</code> (read-only, auto-closes in 5 min).
+                </p>
+              </div>
+              <a
+                href="/spidyspec-scanner.ps1"
+                download="spidyspec-scanner.ps1"
+                className="inline-flex items-center gap-1.5 border border-[#00E5FF] bg-[#00E5FF]/10 px-3 py-1.5 font-display text-xs font-extrabold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/20"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download spidyspec-scanner.ps1
+              </a>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold text-slate-400 uppercase">
+                1. Download &amp; run in PowerShell (keeps Brave fingerprinting protection ON):
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="flex-1 overflow-x-auto border border-white/15 bg-[#08080F] px-3 py-2 font-mono text-[11px] text-slate-200">
+                  {SCANNER_RUN_CMD}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopyScannerCmd}
+                  className="inline-flex cursor-pointer items-center gap-1 border border-white/25 bg-[#0E0F1A] px-3 py-2 font-display text-[11px] font-bold italic text-white uppercase hover:border-[#00E5FF]"
+                >
+                  {copiedScannerCmd ? <Check className="h-3.5 w-3.5 text-[#22E56D]" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedScannerCmd ? 'Copied' : 'Copy Cmd'}
+                </button>
+                <button
+                  type="button"
+                  disabled={detecting}
+                  onClick={handleBrowserScan}
+                  className="inline-flex cursor-pointer items-center gap-1 border border-[#22E56D] bg-[#22E56D]/10 px-3 py-2 font-display text-[11px] font-extrabold italic text-[#22E56D] uppercase hover:bg-[#22E56D]/20 disabled:opacity-60"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  {detecting ? 'Connecting...' : '2. Read Running Scanner'}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-1 border-t border-white/10">
+              <div className="text-[11px] font-bold text-slate-400 uppercase">
+                Or if Brave blocks localhost requests too, paste the single JSON line printed by the scanner:
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={scanJsonInput}
+                  onChange={(e) => setScanJsonInput(e.target.value)}
+                  placeholder='{"cpuRaw":"AMD Ryzen 5 7235HS","gpusRaw":["NVIDIA GeForce RTX 3050 A Laptop GPU"],...}'
+                  className="flex-1 border border-white/20 bg-[#08080F] px-3 py-1.5 font-mono text-[11px] text-white placeholder-slate-600 focus:border-[#00E5FF] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyPastedScan}
+                  className="cursor-pointer border border-[#FFD600] bg-[#FFD600]/10 px-3 py-1.5 font-display text-[11px] font-extrabold italic text-[#FFD600] uppercase hover:bg-[#FFD600]/20"
+                >
+                  Apply Scan JSON
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {detectedHints && (
           <div className="mt-4 sp-min-card p-4 text-xs space-y-1.5">

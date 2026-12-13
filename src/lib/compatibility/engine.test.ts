@@ -14,6 +14,7 @@ import {
   isMaskedRenderer,
   matchCpuFromString,
   matchGpuFromRenderer,
+  parseLocalHardwarePayload,
 } from './browserDetect';
 import type { GameIndexItem, UserRigProfile } from '../../types/catalog';
 
@@ -269,5 +270,27 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
       true
     );
     expect(maskedResult).toBeNull();
+  });
+
+  it('parses local scanner JSON payloads and rejects malformed input', () => {
+    const parsed = parseLocalHardwarePayload(
+      JSON.stringify({
+        cpuRaw: 'AMD Ryzen 5 7235HS',
+        gpusRaw: ['Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 3050 A Laptop GPU'],
+        threads: 8,
+        ramGB: 12,
+        freeStorageGB: 30,
+        os: 'Windows 11',
+      })
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.detectionSource).toBe('Local System Scan');
+    expect(parsed?.suggestedCpuId).toBe('amd-r5-7235hs');
+    expect(parsed?.matchedGpuId).toBe('nvidia-rtx-3050a-laptop');
+    expect(parsed?.deviceMemoryHintGB).toBe(12);
+    expect(parsed?.ramIsCapped).toBe(false);
+
+    expect(parseLocalHardwarePayload('not json')).toBeNull();
+    expect(parseLocalHardwarePayload('[]')).toBeNull();
   });
 });
