@@ -61,12 +61,20 @@ export function Navbar() {
       )}
 
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-        <Link to="/" className="group inline-flex items-baseline select-none">
-          <span className="font-display text-2xl font-black italic tracking-tight text-white sp-glitch-white">
-            SPIDY
-          </span>
-          <span className="font-display text-2xl font-black italic tracking-tight sp-glitch-red">
-            SPEC
+        <Link to="/" className="group inline-flex items-center gap-2 select-none">
+          <img
+            src="/favicon.svg"
+            alt=""
+            aria-hidden="true"
+            className="h-7 w-7 shrink-0 transition-transform duration-150 group-hover:scale-105"
+          />
+          <span className="inline-flex items-baseline">
+            <span className="font-display text-2xl font-black italic tracking-tight text-white sp-glitch-white">
+              SPIDY
+            </span>
+            <span className="font-display text-2xl font-black italic tracking-tight sp-glitch-red">
+              SPEC
+            </span>
           </span>
         </Link>
 
