@@ -4,11 +4,157 @@ import { Link } from 'react-router-dom';
 import { GameCard } from '../components/GameCard';
 import { QuickPeekDrawer } from '../components/QuickPeekDrawer';
 import { VerdictBadge } from '../components/VerdictBadge';
-import { CPU_MAP, DEFAULT_RIGS_PRESETS, GPU_MAP } from '../data/hardwareTiers';
+import { CPU_OPTIONS, DEFAULT_RIGS_PRESETS, GPU_OPTIONS } from '../data/hardwareTiers';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
 import { fastVerdict } from '../lib/compatibility/fastCatalog';
 import type { GameIndexItem, UserRigProfile } from '../types/catalog';
+
+const RAM_CHOICES = [4, 6, 8, 12, 16, 24, 32, 48, 64];
+const STORAGE_CHOICES = [50, 100, 150, 250, 500, 1000, 2000];
+
+const LAPTOP_CPUS = CPU_OPTIONS.filter((c) => Boolean(c.isMobile));
+const DESKTOP_CPUS = CPU_OPTIONS.filter((c) => !c.isMobile);
+const LAPTOP_GPUS = GPU_OPTIONS.filter((g) => Boolean(g.isMobile));
+const DESKTOP_GPUS = GPU_OPTIONS.filter((g) => !g.isMobile);
+
+interface DeviceCompareCardProps {
+  title: string;
+  accentClass: string;
+  cardClass: string;
+  selectedPresetId: string;
+  presets: UserRigProfile[];
+  rig: UserRigProfile;
+  playableCount: number;
+  onSelectPreset: (id: string) => void;
+  onChangeRig: (next: UserRigProfile) => void;
+}
+
+function DeviceCompareCard({
+  title,
+  accentClass,
+  cardClass,
+  selectedPresetId,
+  presets,
+  rig,
+  playableCount,
+  onSelectPreset,
+  onChangeRig,
+}: DeviceCompareCardProps) {
+  const ramChoices = RAM_CHOICES.includes(rig.ramGB)
+    ? RAM_CHOICES
+    : [...RAM_CHOICES, rig.ramGB].sort((a, b) => a - b);
+  const storageChoices = STORAGE_CHOICES.includes(rig.storageFreeGB)
+    ? STORAGE_CHOICES
+    : [...STORAGE_CHOICES, rig.storageFreeGB].sort((a, b) => a - b);
+
+  return (
+    <div className={`${cardClass} p-5 space-y-3`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={`font-display text-sm font-extrabold italic uppercase ${accentClass}`}>
+          {title}
+        </span>
+        <select
+          value={selectedPresetId}
+          onChange={(e) => onSelectPreset(e.target.value)}
+          aria-label={`${title} preset or custom`}
+          className="max-w-[230px] cursor-pointer border border-white/25 bg-[#08080F] px-2.5 py-1 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+        >
+          {presets.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+          <option value="__custom__">Custom Manual Specs</option>
+        </select>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
+        <label className="block space-y-1">
+          <span className="text-[11px] font-bold text-slate-400 uppercase">Processor (CPU)</span>
+          <select
+            value={rig.cpuId}
+            onChange={(e) => onChangeRig({ ...rig, cpuId: e.target.value })}
+            className="w-full cursor-pointer border border-white/25 bg-[#08080F] px-2.5 py-1.5 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+          >
+            <optgroup label="Laptop / Mobile CPUs">
+              {LAPTOP_CPUS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Desktop CPUs">
+              {DESKTOP_CPUS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+
+        <label className="block space-y-1">
+          <span className="text-[11px] font-bold text-slate-400 uppercase">Graphics Card (GPU)</span>
+          <select
+            value={rig.gpuId}
+            onChange={(e) => onChangeRig({ ...rig, gpuId: e.target.value })}
+            className="w-full cursor-pointer border border-white/25 bg-[#08080F] px-2.5 py-1.5 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+          >
+            <optgroup label="Laptop / Integrated GPUs">
+              {LAPTOP_GPUS.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Desktop GPUs">
+              {DESKTOP_GPUS.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+
+        <label className="block space-y-1">
+          <span className="text-[11px] font-bold text-slate-400 uppercase">RAM</span>
+          <select
+            value={rig.ramGB}
+            onChange={(e) => onChangeRig({ ...rig, ramGB: Number(e.target.value) })}
+            className="w-full cursor-pointer border border-white/25 bg-[#08080F] px-2.5 py-1.5 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+          >
+            {ramChoices.map((gb) => (
+              <option key={gb} value={gb}>
+                {gb} GB
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block space-y-1">
+          <span className="text-[11px] font-bold text-slate-400 uppercase">Free Storage</span>
+          <select
+            value={rig.storageFreeGB}
+            onChange={(e) => onChangeRig({ ...rig, storageFreeGB: Number(e.target.value) })}
+            className="w-full cursor-pointer border border-white/25 bg-[#08080F] px-2.5 py-1.5 text-xs text-white focus:border-[#00E5FF] focus:outline-none"
+          >
+            {storageChoices.map((gb) => (
+              <option key={gb} value={gb}>
+                {gb} GB
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="border-t border-white/10 pt-2 font-display text-sm font-extrabold italic text-[#22E56D] uppercase">
+        {playableCount.toLocaleString()} Playable Games
+      </div>
+    </div>
+  );
+}
 
 export function CompareRigsPage() {
   const { games, scoreMap } = useCatalog();
@@ -21,15 +167,25 @@ export function CompareRigsPage() {
     return Array.from(map.values());
   }, [rigs]);
 
-  const [rigAId, setRigAId] = useState<string>(activeRig.id);
-  const [rigBId, setRigBId] = useState<string>(
-    allChoices.find((r) => r.id !== activeRig.id)?.id ?? allChoices[0].id
-  );
+  const initialB = allChoices.find((r) => r.id !== activeRig.id) ?? allChoices[0];
+  const [presetAId, setPresetAId] = useState<string>(activeRig.id);
+  const [presetBId, setPresetBId] = useState<string>(initialB.id);
+  const [rigA, setRigA] = useState<UserRigProfile>(() => ({ ...activeRig }));
+  const [rigB, setRigB] = useState<UserRigProfile>(() => ({ ...initialB }));
   const [query, setQuery] = useState('');
   const [peekGame, setPeekGame] = useState<GameIndexItem | null>(null);
 
-  const rigA = allChoices.find((r) => r.id === rigAId) ?? activeRig;
-  const rigB = allChoices.find((r) => r.id === rigBId) ?? allChoices[0];
+  const handleSelectPresetA = (id: string) => {
+    setPresetAId(id);
+    const found = allChoices.find((r) => r.id === id);
+    if (found) setRigA({ ...found });
+  };
+
+  const handleSelectPresetB = (id: string) => {
+    setPresetBId(id);
+    const found = allChoices.find((r) => r.id === id);
+    if (found) setRigB({ ...found });
+  };
 
   const stats = useMemo(() => {
     let aPlay = 0;
@@ -63,63 +219,39 @@ export function CompareRigsPage() {
           COMPARE DEVICES
         </h1>
         <p className="mt-1 text-sm text-slate-400">
-          Compare two PCs side-by-side to find games both devices can run smoothly.
+          Pick presets or manually customize CPU, GPU, RAM &amp; storage for two PCs side-by-side.
         </p>
 
         <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="sp-min-card p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
-                Device A
-              </span>
-              <select
-                value={rigAId}
-                onChange={(e) => setRigAId(e.target.value)}
-                className="max-w-[230px] cursor-pointer border border-white/25 bg-[#08080F] px-2.5 py-1 text-xs text-white"
-              >
-                {allChoices.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1 text-xs text-slate-300">
-              <div>GPU: <strong className="text-white">{GPU_MAP.get(rigA.gpuId)?.label}</strong></div>
-              <div>CPU: <strong className="text-white">{CPU_MAP.get(rigA.cpuId)?.label}</strong></div>
-              <div>RAM: <strong className="text-white">{rigA.ramGB} GB</strong> • Disk: <strong className="text-white">{rigA.storageFreeGB} GB</strong></div>
-            </div>
-            <div className="border-t border-white/10 pt-2 font-display text-sm font-extrabold italic text-[#22E56D] uppercase">
-              {stats.aPlay.toLocaleString()} Playable Games
-            </div>
-          </div>
+          <DeviceCompareCard
+            title="Device A"
+            accentClass="text-[#00E5FF]"
+            cardClass="sp-min-card"
+            selectedPresetId={presetAId}
+            presets={allChoices}
+            rig={rigA}
+            playableCount={stats.aPlay}
+            onSelectPreset={handleSelectPresetA}
+            onChangeRig={(next) => {
+              setPresetAId('__custom__');
+              setRigA({ ...next, name: 'Custom Device A' });
+            }}
+          />
 
-          <div className="sp-rec-card p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-display text-sm font-extrabold italic text-[#FF1EE6] uppercase">
-                Device B
-              </span>
-              <select
-                value={rigBId}
-                onChange={(e) => setRigBId(e.target.value)}
-                className="max-w-[230px] cursor-pointer border border-white/25 bg-[#08080F] px-2.5 py-1 text-xs text-white"
-              >
-                {allChoices.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1 text-xs text-slate-300">
-              <div>GPU: <strong className="text-white">{GPU_MAP.get(rigB.gpuId)?.label}</strong></div>
-              <div>CPU: <strong className="text-white">{CPU_MAP.get(rigB.cpuId)?.label}</strong></div>
-              <div>RAM: <strong className="text-white">{rigB.ramGB} GB</strong> • Disk: <strong className="text-white">{rigB.storageFreeGB} GB</strong></div>
-            </div>
-            <div className="border-t border-white/10 pt-2 font-display text-sm font-extrabold italic text-[#22E56D] uppercase">
-              {stats.bPlay.toLocaleString()} Playable Games
-            </div>
-          </div>
+          <DeviceCompareCard
+            title="Device B"
+            accentClass="text-[#FF1EE6]"
+            cardClass="sp-rec-card"
+            selectedPresetId={presetBId}
+            presets={allChoices}
+            rig={rigB}
+            playableCount={stats.bPlay}
+            onSelectPreset={handleSelectPresetB}
+            onChangeRig={(next) => {
+              setPresetBId('__custom__');
+              setRigB({ ...next, name: 'Custom Device B' });
+            }}
+          />
         </div>
       </section>
 
