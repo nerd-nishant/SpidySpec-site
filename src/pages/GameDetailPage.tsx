@@ -210,12 +210,12 @@ export function GameDetailPage() {
           </div>
 
           {indexItem.c && (
-            <div className="aspect-video w-full overflow-hidden border border-white/15 bg-[#08080F]">
+            <div className="aspect-[460/215] w-full overflow-hidden border border-white/15 bg-[#08080F]">
               <img
                 src={indexItem.c}
                 alt={indexItem.t}
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
+                className="h-full w-full object-contain"
               />
             </div>
           )}

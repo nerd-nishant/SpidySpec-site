@@ -29,8 +29,8 @@ export const GameCard = memo(function GameCard({ game, onQuickPeek }: GameCardPr
       onMouseEnter={() => prefetchShard(game.sh)}
       className="sp-card group relative flex flex-col overflow-hidden"
     >
-      {/* Official Game Poster (Always Visible in Fixed 16:9 Frame) */}
-      <div className="relative aspect-video w-full overflow-hidden border-b border-white/15 bg-[#0B0C16]">
+      {/* Official Game Poster (Full Uncropped Frame Matching Steam 460x215 Ratio) */}
+      <div className="relative aspect-[460/215] w-full overflow-hidden border-b border-white/15 bg-[#08080F]">
         <Link to={`/game/${game.id}`} className="block h-full w-full">
           {game.c && !imgFailed ? (
             <img
@@ -40,7 +40,7 @@ export const GameCard = memo(function GameCard({ game, onQuickPeek }: GameCardPr
               decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#17122B] via-[#0E0F1A] to-[#0B1E2B] p-4 text-center">
@@ -49,7 +49,7 @@ export const GameCard = memo(function GameCard({ game, onQuickPeek }: GameCardPr
               </span>
             </div>
           )}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#0E0F1A] via-[#0E0F1A]/40 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#0E0F1A]/80 to-transparent" />
         </Link>
 
         {/* Top-left Genre/Year + Verdict */}

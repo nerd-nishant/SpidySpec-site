@@ -118,7 +118,7 @@ export function PlaylistPage() {
                       src={g.c}
                       alt={g.t}
                       referrerPolicy="no-referrer"
-                      className="h-14 w-24 shrink-0 border border-white/20 object-cover"
+                      className="aspect-[460/215] h-14 w-auto shrink-0 border border-white/20 bg-[#08080F] object-contain"
                     />
                   )}
                   <div className="min-w-0">
