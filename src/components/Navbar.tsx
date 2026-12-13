@@ -1,0 +1,112 @@
+import { useMemo } from 'react';
+import { Link, NavLink } from 'react-router-dom';
+import { useCatalog } from '../context/CatalogContext';
+import { useRig } from '../context/RigContext';
+import type { GlitchMode } from '../types/catalog';
+
+const GLITCH_MODES: Array<{ id: GlitchMode; label: string }> = [
+  { id: 'full', label: 'Full' },
+  { id: 'reduced', label: 'Soft' },
+  { id: 'clean', label: 'Off' },
+];
+
+export function Navbar() {
+  const { games } = useCatalog();
+  const {
+    playlistIds,
+    glitchMode,
+    setGlitchMode,
+    sharedIncomingRig,
+    acceptSharedRig,
+    dismissSharedRig,
+  } = useRig();
+
+  const validQueueCount = useMemo(() => {
+    if (games.length === 0) return playlistIds.length;
+    const idSet = new Set(games.map((g) => g.id));
+    return playlistIds.filter((id) => idSet.has(id)).length;
+  }, [games, playlistIds]);
+
+  const navClass = ({ isActive }: { isActive: boolean }) =>
+    `font-display text-sm sm:text-base font-extrabold italic uppercase tracking-wider transition-colors duration-150 ${
+      isActive ? 'text-[#FF2242]' : 'text-white hover:text-[#00E5FF]'
+    }`;
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-white/20 bg-[#08080F]/95 backdrop-blur-md">
+      {sharedIncomingRig && (
+        <div className="border-b border-[#00E5FF]/40 bg-[#00E5FF]/10 px-4 py-2 text-xs text-[#00E5FF]">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+            <span>
+              Shared Device Incoming: <strong className="text-white">{sharedIncomingRig.name}</strong> ({sharedIncomingRig.ramGB} GB RAM)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={acceptSharedRig}
+                className="cursor-pointer bg-[#00E5FF] px-3 py-0.5 font-display text-xs font-extrabold italic text-[#08080F] uppercase"
+              >
+                Load Device
+              </button>
+              <button
+                type="button"
+                onClick={dismissSharedRig}
+                className="cursor-pointer border border-white/25 px-2.5 py-0.5 text-slate-300 hover:text-white"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+        <Link to="/" className="group inline-flex items-baseline select-none">
+          <span className="font-display text-2xl font-black italic tracking-tight text-white sp-glitch-white">
+            SPIDY
+          </span>
+          <span className="font-display text-2xl font-black italic tracking-tight sp-glitch-red">
+            SPEC
+          </span>
+        </Link>
+
+        <nav className="flex flex-wrap items-center gap-5 sm:gap-7" aria-label="Main navigation">
+          <NavLink to="/" className={navClass} end>
+            Games
+          </NavLink>
+          <NavLink to="/my-rig" className={navClass}>
+            Can I Run It?
+          </NavLink>
+          <NavLink to="/compare" className={navClass}>
+            Compare
+          </NavLink>
+          <NavLink to="/playlist" className={navClass}>
+            Queue{validQueueCount > 0 ? ` (${validQueueCount})` : ''}
+          </NavLink>
+          <NavLink to="/about" className={navClass}>
+            Sources
+          </NavLink>
+
+          <div
+            className="hidden sm:inline-flex items-center border border-white/20 bg-[#0E0F1A] p-0.5 text-[10px]"
+            role="group"
+            aria-label="Glitch intensity"
+          >
+            {GLITCH_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setGlitchMode(m.id)}
+                className={`cursor-pointer px-1.5 py-0.5 font-display font-bold italic uppercase transition-colors ${
+                  glitchMode === m.id ? 'bg-[#FFD600] text-[#08080F]' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      </div>
+    </header>
+  );
+}

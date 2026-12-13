@@ -1,0 +1,61 @@
+name: Daily Official Game Catalog Sync
+
+on:
+  schedule:
+    # Runs automatically every day at 04:00 UTC
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Restore API ingestion cache
+        uses: actions/cache@v4
+        with:
+          path: scripts/ingest/cache
+          key: ingest-cache-${{ github.run_id }}
+          restore-keys: |
+            ingest-cache-
+
+      - name: Run official catalog ingestion
+        env:
+          STEAM_FETCH_LIMIT: '180'
+        run: |
+          python -u scripts/ingest/run_ingest.py
+          python -m unittest scripts/ingest/test_ingest.py -v
+
+      - name: Install dependencies & verify build
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Commit updated catalog data
+        run: |
+          git config user.name "spidyspec-bot"
+          git config user.email "bot@spidyspec.local"
+          git add public/data/
+          if git diff --staged --quiet; then
+            echo "No catalog changes today."
+          else
+            git commit -m "chore(catalog): automated official game & spec sync"
+            git push
+          fi

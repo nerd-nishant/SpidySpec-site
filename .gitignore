@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.local
+__pycache__/
+*.pyc
+*.tsbuildinfo
+.DS_Store
+scripts/ingest/cache/

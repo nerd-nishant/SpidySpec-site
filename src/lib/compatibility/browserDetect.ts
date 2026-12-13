@@ -1,0 +1,472 @@
+import { CPU_OPTIONS, GPU_MAP, GPU_OPTIONS } from '../../data/hardwareTiers';
+import type { OsOption } from '../../types/catalog';
+
+export type GpuMatchConfidence = 'exact' | 'closest' | 'masked' | 'unavailable';
+
+export interface BrowserHardwareHints {
+  rawGpuRenderer: string | null;
+  rawCpuName: string | null;
+  cleanGpuName: string | null;
+  cleanCpuName: string | null;
+  detectionSource: 'Local System Scan' | 'WebGPU' | 'WebGL2' | 'WebGL' | 'None';
+  gpuConfidence: GpuMatchConfidence;
+  cpuConfidence: 'exact' | 'estimated';
+  matchedGpuId: string | null;
+  suggestedCpuId: string | null;
+  logicalCores: number | null;
+  deviceMemoryHintGB: number | null;
+  ramIsCapped: boolean;
+  freeStorageGB: number | null;
+  osHint: OsOption;
+}
+
+export function cleanHardwareDisplayName(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let s = raw.trim();
+  // Extract inner GPU name from Chrome ANGLE strings: "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 A Laptop GPU (0x...) Direct3D11...)"
+  const angleMatch = s.match(/^ANGLE\s*\([^,]+,\s*([^)]+?)(?:\s*\(0x[0-9a-f]+\))?\s*(?:Direct3D|OpenGL|Vulkan|Metal|D3D)/i);
+  if (angleMatch) {
+    s = angleMatch[1].trim();
+  }
+  s = s.replace(/\s*\(0x[0-9a-f]+\)\s*/gi, ' ');
+  s = s.replace(/\s+vs_\d+_\d+\s+ps_\d+_\d+.*$/i, '');
+  s = s.replace(/\s*\(R\)|\s*\(TM\)/gi, '');
+  s = s.replace(/\s{2,}/g, ' ').trim();
+  return s || null;
+}
+
+const MASKED_OR_SW_PATTERNS = [
+  /swiftshader/i,
+  /llvmpipe/i,
+  /software\s+adapter/i,
+  /microsoft\s+basic\s+render/i,
+  /^webgl\s*$/i,
+  /^mozilla/i,
+];
+
+function isMaskedRenderer(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || s.length < 4) return true;
+  if (MASKED_OR_SW_PATTERNS.some((p) => p.test(s))) return true;
+  if (
+    /^angle\s*\((?:google|generic)/i.test(s) &&
+    !/(nvidia|geforce|radeon|intel|apple|rtx|gtx|rx|arc)/i.test(s)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function matchCpuFromString(
+  rawCpu: string
+): { cpuId: string | null; confidence: 'exact' | 'estimated' } {
+  const s = (rawCpu || '').toLowerCase().replace(/\(r\)|\(tm\)|@/g, ' ');
+  if (!s.trim()) return { cpuId: null, confidence: 'estimated' };
+
+  // 1. AMD Ryzen mobile & desktop SKUs (e.g. "AMD Ryzen 5 7235HS", "Ryzen 7 7800X3D")
+  const ryzen = s.match(/\bryzen\s*([3579])\s*(?:pro\s*)?(\d{4}[a-z0-9]*)\b/);
+  if (ryzen) {
+    const target = `ryzen ${ryzen[1]} ${ryzen[2]}`;
+    const exact = CPU_OPTIONS.find((c) => c.label.toLowerCase().includes(target));
+    if (exact) return { cpuId: exact.id, confidence: 'exact' };
+
+    const isMobile = /[uh]$|hs$|hx$/.test(ryzen[2]);
+    const series = Number(ryzen[2][0]);
+    const candidate =
+      CPU_OPTIONS.find(
+        (c) =>
+          c.brand === 'AMD' &&
+          Boolean(c.isMobile) === isMobile &&
+          c.label.toLowerCase().includes(`ryzen ${ryzen[1]} ${series}`)
+      ) ?? CPU_OPTIONS.find((c) => c.brand === 'AMD' && Boolean(c.isMobile) === isMobile);
+    if (candidate) return { cpuId: candidate.id, confidence: 'estimated' };
+  }
+
+  if (/\bryzen\s*ai\s*9\b/.test(s)) return { cpuId: 'amd-ai9-hx370', confidence: 'exact' };
+  if (/\bz1\s*extreme\b/.test(s)) return { cpuId: 'amd-z1-extreme', confidence: 'exact' };
+
+  // 2. Intel Core Ultra (100/200 series)
+  const ultra = s.match(/\bcore\s*ultra\s*([579])\s*(\d{3}[a-z]*)\b/);
+  if (ultra) {
+    const target = `ultra ${ultra[1]} ${ultra[2]}`;
+    const exact = CPU_OPTIONS.find((c) => c.label.toLowerCase().includes(target));
+    if (exact) return { cpuId: exact.id, confidence: 'exact' };
+    const isMobile = /[huv]$|hx$/.test(ultra[2]);
+    const fallback = CPU_OPTIONS.find(
+      (c) => c.label.toLowerCase().includes(`ultra ${ultra[1]}`) && Boolean(c.isMobile) === isMobile
+    );
+    if (fallback) return { cpuId: fallback.id, confidence: 'estimated' };
+  }
+
+  // 3. Intel Core i3/i5/i7/i9
+  const intel = s.match(/\bi([3579])[-\s]?(\d{4,5}[a-z]{0,2})\b/);
+  if (intel) {
+    const target = `i${intel[1]}-${intel[2]}`;
+    const exact = CPU_OPTIONS.find((c) => c.label.toLowerCase().includes(target));
+    if (exact) return { cpuId: exact.id, confidence: 'exact' };
+
+    const isMobile = /[uhg]$|hx$|hk$|p$/.test(intel[2]);
+    const digits = intel[2].replace(/[a-z]/g, '');
+    const genPrefix = digits.length === 5 ? digits.slice(0, 2) : digits.slice(0, 1);
+    const sameGen =
+      CPU_OPTIONS.find(
+        (c) =>
+          c.brand === 'Intel' &&
+          Boolean(c.isMobile) === isMobile &&
+          c.label.toLowerCase().includes(`i${intel[1]}-${genPrefix}`)
+      ) ??
+      CPU_OPTIONS.find(
+        (c) =>
+          c.brand === 'Intel' &&
+          Boolean(c.isMobile) === isMobile &&
+          c.label.toLowerCase().includes(`i${intel[1]}-`)
+      );
+    if (sameGen) return { cpuId: sameGen.id, confidence: 'estimated' };
+  }
+
+  // 4. Apple Silicon
+  if (/\bm4\b|\bm3\b/.test(s)) return { cpuId: 'apple-m3', confidence: 'exact' };
+  if (/\bm2\b/.test(s)) return { cpuId: 'apple-m2', confidence: 'exact' };
+  if (/\bm1\b/.test(s)) return { cpuId: 'apple-m1', confidence: 'exact' };
+
+  return { cpuId: null, confidence: 'estimated' };
+}
+
+export function matchGpuFromRenderer(
+  renderer: string
+): { gpuId: string | null; confidence: GpuMatchConfidence } {
+  if (!renderer || isMaskedRenderer(renderer)) {
+    return { gpuId: null, confidence: 'masked' };
+  }
+
+  const lower = renderer.toLowerCase();
+  const isLaptop = /\blaptop\b|\bmobile\b|\bmax-q\b|\bnotebook\b/.test(lower);
+
+  // 1. NVIDIA GeForce RTX / GTX / GT / MX
+  const nv = lower.match(/\b(rtx|gtx|gt)\s*(\d{3,4})\s*(ti|super|a)?\b/);
+  if (nv) {
+    const model = `${nv[1]} ${nv[2]}`;
+    const full = `${model}${nv[3] ? ' ' + nv[3] : ''}`;
+
+    const exactMatches = (gLabel: string) => {
+      const gl = gLabel.toLowerCase();
+      if (nv[3]) {
+        return gl.includes(full) || (gl.includes(model) && gl.includes(`${nv[2]} ${nv[3]}`));
+      }
+      // Base model without suffix (e.g. "RTX 3050") must NOT greedily match "RTX 3050 Ti" or "RTX 3050 A"
+      return gl.includes(model) && !new RegExp(`${model}\\s+(?:ti|super|a)\\b`, 'i').test(gl);
+    };
+
+    const exact =
+      GPU_OPTIONS.find(
+        (g) => exactMatches(g.label) && Boolean(g.isMobile) === isLaptop
+      ) ?? (!nv[3] ? GPU_OPTIONS.find((g) => exactMatches(g.label)) : undefined);
+    if (exact) return { gpuId: exact.id, confidence: 'exact' };
+
+    const baseMatch =
+      GPU_OPTIONS.find(
+        (g) => g.label.toLowerCase().includes(model) && Boolean(g.isMobile) === isLaptop
+      ) ?? GPU_OPTIONS.find((g) => g.label.toLowerCase().includes(model));
+    if (baseMatch) return { gpuId: baseMatch.id, confidence: 'closest' };
+  }
+
+  if (/\bmx\s*[1-5]\d{2}\b/.test(lower)) {
+    return { gpuId: 'nvidia-mx450', confidence: 'closest' };
+  }
+
+  // 2. AMD Radeon RX (Desktop & Mobile M/S) / Integrated RDNA / Vega
+  const rx = lower.match(/\brx\s*(\d{3,4})\s*(xt|xtx|m|s)?\b/);
+  if (rx) {
+    const suffix = rx[2] || '';
+    const model = `rx ${rx[1]}`;
+    const full = `${model}${suffix ? (suffix === 'm' || suffix === 's' ? suffix : ' ' + suffix) : ''}`;
+    const exact = GPU_OPTIONS.find((g) => g.label.toLowerCase().includes(full));
+    if (exact) return { gpuId: exact.id, confidence: 'exact' };
+    const baseMatch = GPU_OPTIONS.find((g) => g.label.toLowerCase().includes(model));
+    if (baseMatch) return { gpuId: baseMatch.id, confidence: 'closest' };
+  }
+
+  if (/\b(?:760m|780m|880m|890m)\b/.test(lower)) return { gpuId: 'amd-radeon-780m', confidence: 'closest' };
+  if (/\b(?:660m|680m)\b/.test(lower)) return { gpuId: 'amd-radeon-680m', confidence: 'closest' };
+  if (/\b(?:radeon.*vega|radeon\(tm\)\s*graphics|amd\s+radeon\s+graphics)\b/.test(lower)) {
+    return { gpuId: 'amd-vega-8', confidence: 'closest' };
+  }
+
+  // 3. Intel Arc / Iris Xe / UHD / HD
+  const arc = lower.match(/\barc\s*(?:\(tm\)\s*)?([ab]\d{3})\b/);
+  if (arc) {
+    const hit = GPU_OPTIONS.find((g) => g.label.toLowerCase().includes(`arc ${arc[1]}`));
+    if (hit) return { gpuId: hit.id, confidence: 'exact' };
+  }
+  if (/\biris\b/.test(lower)) return { gpuId: 'intel-iris-xe', confidence: 'closest' };
+  if (/\buhd\b.*\b7[357]0\b/.test(lower)) return { gpuId: 'intel-uhd-770', confidence: 'closest' };
+  if (/\b(?:uhd|hd)\s*graphics\b/.test(lower)) return { gpuId: 'intel-uhd-630', confidence: 'closest' };
+
+  // 4. Apple Silicon
+  if (/\bapple\s*m4\b|\bapple\s*m3\b/.test(lower)) return { gpuId: 'apple-m3-gpu', confidence: 'closest' };
+  if (/\bapple\s*m2\b/.test(lower)) return { gpuId: 'apple-m2-gpu', confidence: 'closest' };
+  if (/\bapple\s*m1\b|\bapple\s*gpu\b/.test(lower)) return { gpuId: 'apple-m1-gpu', confidence: 'closest' };
+
+  // 5. WebGPU GPU Architecture fallback
+  if (/\bblackwell\b/.test(lower)) return { gpuId: isLaptop ? 'nvidia-rtx-5060-laptop' : 'nvidia-rtx-5060', confidence: 'closest' };
+  if (/\blovelace\b|\bada\b/.test(lower)) return { gpuId: isLaptop ? 'nvidia-rtx-4060-laptop' : 'nvidia-rtx-4060', confidence: 'closest' };
+  if (/\bampere\b/.test(lower)) return { gpuId: isLaptop ? 'nvidia-rtx-3060-laptop' : 'nvidia-rtx-3060', confidence: 'closest' };
+  if (/\bturing\b/.test(lower)) return { gpuId: isLaptop ? 'nvidia-rtx-2050-laptop' : 'nvidia-rtx-2060', confidence: 'closest' };
+  if (/\bpascal\b/.test(lower)) return { gpuId: isLaptop ? 'nvidia-gtx-1060-laptop' : 'nvidia-gtx-1060-6gb', confidence: 'closest' };
+  if (/\brdna[-\s]?4\b/.test(lower)) return { gpuId: 'amd-rx-9070', confidence: 'closest' };
+  if (/\brdna[-\s]?3\b/.test(lower)) return { gpuId: isLaptop ? 'amd-rx-7600s-laptop' : 'amd-rx-7600', confidence: 'closest' };
+  if (/\brdna[-\s]?2\b/.test(lower)) return { gpuId: isLaptop ? 'amd-rx-6600m-laptop' : 'amd-rx-6600', confidence: 'closest' };
+  if (/\brdna[-\s]?1\b/.test(lower)) return { gpuId: isLaptop ? 'amd-rx-5500m-laptop' : 'amd-rx-5600xt', confidence: 'closest' };
+  if (/\balchemist\b|\bxe[-\s]?hpg\b/.test(lower)) return { gpuId: 'intel-arc-a750', confidence: 'closest' };
+  if (/\bbattlemage\b/.test(lower)) return { gpuId: 'intel-arc-b580', confidence: 'closest' };
+
+  return { gpuId: null, confidence: 'unavailable' };
+}
+
+function suggestCpuFromSignals(
+  logicalCores: number | null,
+  matchedGpuId: string | null,
+  rawRenderer: string | null
+): string | null {
+  const gpu = matchedGpuId ? GPU_MAP.get(matchedGpuId) : null;
+  const rawLower = (rawRenderer || '').toLowerCase();
+
+  if (gpu?.brand === 'Apple' || rawLower.includes('apple')) {
+    if (rawLower.includes('m3') || rawLower.includes('m4')) return 'apple-m3';
+    if (rawLower.includes('m2')) return 'apple-m2';
+    return 'apple-m1';
+  }
+
+  const isMobile = Boolean(gpu?.isMobile);
+  const isAmd = gpu?.brand === 'AMD' || rawLower.includes('amd');
+  const cores = logicalCores ?? 8;
+
+  if (isMobile) {
+    const isGamingLaptop = (gpu?.score ?? 0) >= 200;
+    if (isAmd) {
+      if (cores >= 16) return 'amd-r7-7840hs';
+      if (cores >= 12) return 'amd-r5-7535hs';
+      return isGamingLaptop ? 'amd-r5-7235hs' : 'amd-r5-5500u';
+    }
+    if (cores >= 20) return 'intel-i7-14700hx';
+    if (cores >= 14) return 'intel-i7-12700h';
+    if (cores >= 8) return isGamingLaptop ? 'intel-i5-12450h' : 'intel-i5-1135g7';
+    return 'intel-i3-1215u';
+  }
+
+  if (isAmd) {
+    if (cores >= 16) return 'amd-r7-7700x';
+    if (cores >= 12) return 'amd-r5-5600x';
+    if (cores >= 8) return 'amd-r3-3100';
+    return 'amd-r3-1200';
+  }
+
+  if (cores >= 20) return 'intel-i7-14700k';
+  if (cores >= 16) return 'intel-i7-10700k';
+  if (cores >= 12) return 'intel-i5-12400f';
+  if (cores >= 8) return 'intel-i3-12100f';
+  if (cores >= 6) return 'intel-i5-10400f';
+  return CPU_OPTIONS.find((c) => c.id === 'intel-i3-10100')?.id ?? null;
+}
+
+async function detectOsHint(): Promise<OsOption> {
+  if (typeof navigator === 'undefined') return 'Windows 10';
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes('linux') && !ua.includes('android')) return 'Linux / SteamOS';
+  if (ua.includes('windows nt 6.1')) return 'Windows 7';
+  if (ua.includes('windows nt 6.3')) return 'Windows 8.1';
+
+  const navUad = navigator as Navigator & {
+    userAgentData?: {
+      platform?: string;
+      getHighEntropyValues?: (hints: string[]) => Promise<{ platformVersion?: string }>;
+    };
+  };
+
+  if (navUad.userAgentData?.getHighEntropyValues) {
+    try {
+      const info = await navUad.userAgentData.getHighEntropyValues(['platformVersion']);
+      const major = parseInt((info.platformVersion || '0').split('.')[0], 10);
+      if (!Number.isNaN(major)) {
+        return major >= 13 ? 'Windows 11' : 'Windows 10';
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  return ua.includes('windows nt 10.0') ? 'Windows 11' : 'Windows 10';
+}
+
+interface LocalHardwareResponse {
+  cpuRaw?: string;
+  gpusRaw?: string[];
+  threads?: number;
+  ramGB?: number;
+  freeStorageGB?: number | null;
+  os?: OsOption;
+}
+
+async function tryLocalHardwareEndpoint(): Promise<BrowserHardwareHints | null> {
+  try {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 2200);
+    const res = await fetch('/api/local-hardware', { signal: ctrl.signal, cache: 'no-store' });
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as LocalHardwareResponse;
+    if (!data.cpuRaw && (!data.gpusRaw || data.gpusRaw.length === 0)) return null;
+
+    // Pick highest-scoring GPU if multiple adapters exist (e.g. iGPU + RTX Laptop)
+    let bestGpuId: string | null = null;
+    let bestGpuRaw: string | null = data.gpusRaw?.[0] ?? null;
+    let bestGpuConf: GpuMatchConfidence = 'unavailable';
+    let bestGpuScore = -1;
+
+    for (const raw of data.gpusRaw || []) {
+      const m = matchGpuFromRenderer(raw);
+      const score = m.gpuId ? GPU_MAP.get(m.gpuId)?.score ?? 0 : -1;
+      if (score > bestGpuScore) {
+        bestGpuScore = score;
+        bestGpuId = m.gpuId;
+        bestGpuRaw = raw;
+        bestGpuConf = m.confidence;
+      }
+    }
+
+    const cpuMatch = data.cpuRaw ? matchCpuFromString(data.cpuRaw) : { cpuId: null, confidence: 'estimated' as const };
+    const suggestedCpuId =
+      cpuMatch.cpuId ?? suggestCpuFromSignals(data.threads ?? null, bestGpuId, bestGpuRaw);
+
+    return {
+      rawGpuRenderer: bestGpuRaw,
+      rawCpuName: data.cpuRaw ?? null,
+      cleanGpuName: cleanHardwareDisplayName(bestGpuRaw),
+      cleanCpuName: cleanHardwareDisplayName(data.cpuRaw),
+      detectionSource: 'Local System Scan',
+      gpuConfidence: bestGpuConf,
+      cpuConfidence: cpuMatch.cpuId ? cpuMatch.confidence : 'estimated',
+      matchedGpuId: bestGpuId,
+      suggestedCpuId,
+      logicalCores: data.threads ?? null,
+      deviceMemoryHintGB: data.ramGB ?? null,
+      ramIsCapped: false,
+      freeStorageGB: data.freeStorageGB ?? null,
+      osHint: data.os ?? 'Windows 11',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function detectBrowserHardwareHints(): Promise<BrowserHardwareHints> {
+  // 1. Try local exact system scanner first (eliminates browser 8 GB RAM cap & exposes exact CPU/GPU)
+  const localScan = await tryLocalHardwareEndpoint();
+  if (localScan) return localScan;
+
+  // 2. Browser-only fallback: WebGPU + WebGL2 high-performance dual probe
+  let webgpuRaw: string | null = null;
+  let webglRaw: string | null = null;
+  let webglSource: 'WebGL2' | 'WebGL' | 'None' = 'None';
+
+  try {
+    const navGpu = (navigator as Navigator & {
+      gpu?: {
+        requestAdapter?: (opts?: { powerPreference?: string }) => Promise<{
+          info?: { description?: string; device?: string; vendor?: string; architecture?: string };
+        } | null>;
+      };
+    }).gpu;
+    if (navGpu?.requestAdapter) {
+      const adapter = await navGpu.requestAdapter({ powerPreference: 'high-performance' });
+      const info = adapter?.info;
+      const desc = [info?.vendor, info?.description || info?.device || info?.architecture]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+      if (desc && !isMaskedRenderer(desc)) {
+        webgpuRaw = desc;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const canvas = document.createElement('canvas');
+    const gl2 = canvas.getContext('webgl2', { powerPreference: 'high-performance' });
+    const gl =
+      gl2 ||
+      canvas.getContext('webgl', { powerPreference: 'high-performance' }) ||
+      canvas.getContext('experimental-webgl');
+
+    if (gl && 'getExtension' in gl) {
+      const glCtx = gl as WebGLRenderingContext;
+      const ext = glCtx.getExtension('WEBGL_debug_renderer_info');
+      const unmasked = ext ? String(glCtx.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '').trim() : '';
+      const basicRenderer = String(glCtx.getParameter(glCtx.RENDERER) || '').trim();
+      const candidate = unmasked || basicRenderer;
+      if (candidate) {
+        webglRaw = candidate;
+        webglSource = gl2 ? 'WebGL2' : 'WebGL';
+      }
+    }
+  } catch {
+    webglRaw = null;
+  }
+
+  const webgpuMatch = webgpuRaw
+    ? matchGpuFromRenderer(webgpuRaw)
+    : { gpuId: null, confidence: 'unavailable' as const };
+  const webglMatch = webglRaw
+    ? matchGpuFromRenderer(webglRaw)
+    : { gpuId: null, confidence: 'unavailable' as const };
+
+  let rawGpuRenderer: string | null = webgpuRaw || webglRaw;
+  let detectionSource: BrowserHardwareHints['detectionSource'] = webgpuRaw ? 'WebGPU' : webglSource;
+  let matchedGpuId = webgpuMatch.gpuId;
+  let gpuConfidence = webgpuMatch.confidence;
+
+  if (webglMatch.confidence === 'exact' && webgpuMatch.confidence !== 'exact') {
+    rawGpuRenderer = webglRaw;
+    detectionSource = webglSource;
+    matchedGpuId = webglMatch.gpuId;
+    gpuConfidence = webglMatch.confidence;
+  } else if (!matchedGpuId && webglMatch.gpuId) {
+    rawGpuRenderer = webglRaw;
+    detectionSource = webglSource;
+    matchedGpuId = webglMatch.gpuId;
+    gpuConfidence = webglMatch.confidence;
+  }
+
+  const logicalCores =
+    typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
+      ? navigator.hardwareConcurrency
+      : null;
+
+  const navAny = navigator as Navigator & { deviceMemory?: number };
+  const deviceMemoryHintGB =
+    typeof navAny !== 'undefined' && typeof navAny.deviceMemory === 'number'
+      ? navAny.deviceMemory
+      : null;
+
+  const osHint = await detectOsHint();
+  const suggestedCpuId = suggestCpuFromSignals(logicalCores, matchedGpuId, rawGpuRenderer);
+
+  return {
+    rawGpuRenderer,
+    rawCpuName: null,
+    cleanGpuName: cleanHardwareDisplayName(rawGpuRenderer),
+    cleanCpuName: null,
+    detectionSource,
+    gpuConfidence,
+    cpuConfidence: 'estimated',
+    matchedGpuId,
+    suggestedCpuId,
+    logicalCores,
+    deviceMemoryHintGB,
+    ramIsCapped: true,
+    freeStorageGB: null,
+    osHint,
+  };
+}

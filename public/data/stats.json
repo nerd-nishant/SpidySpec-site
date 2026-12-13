@@ -1,0 +1,43 @@
+{
+  "sources": {
+    "steam": {
+      "games": 437,
+      "status": "official_api"
+    },
+    "freetogame": {
+      "games": 343,
+      "added": 317,
+      "status": "official_api"
+    },
+    "upcoming": {
+      "added": 1,
+      "status": "official_announcements"
+    }
+  },
+  "excludedNonGame": 0,
+  "excludedInvalidTitle": 0,
+  "canonicalGames": 755,
+  "gamesWithMinSpecs": 754,
+  "gamesWithRecSpecs": 397,
+  "shardCount": 4,
+  "shardSize": 250,
+  "genres": {
+    "Action": 253,
+    "Adventure": 207,
+    "Indie": 205,
+    "MMO": 151,
+    "Simulation": 140,
+    "Shooter": 119,
+    "Strategy": 116,
+    "RPG": 114,
+    "Casual": 101,
+    "Horror": 38,
+    "Sandbox": 36,
+    "Sports": 27,
+    "Racing": 13,
+    "Fighting": 9
+  },
+  "generatedAt": "2026-12-13T14:42:35Z",
+  "sanitizationAuditPassed": true,
+  "auditViolations": []
+}
