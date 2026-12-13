@@ -6,7 +6,11 @@ import { QuickPeekDrawer } from '../components/QuickPeekDrawer';
 import { CPU_MAP, GPU_MAP } from '../data/hardwareTiers';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
-import { detectBrowserHardwareHints, type BrowserHardwareHints } from '../lib/compatibility/browserDetect';
+import {
+  detectBrowserHardwareHints,
+  isMaskedRenderer,
+  type BrowserHardwareHints,
+} from '../lib/compatibility/browserDetect';
 import { fastVerdict } from '../lib/compatibility/fastCatalog';
 import type { GameIndexItem, OverallVerdict } from '../types/catalog';
 
@@ -141,19 +145,21 @@ export function CatalogPage() {
           ? hints.deviceMemoryHintGB
           : activeRig.ramGB;
 
-      updateRig({
-        ...activeRig,
-        cpuId: hints.suggestedCpuId ?? activeRig.cpuId,
-        gpuId: hints.matchedGpuId ?? activeRig.gpuId,
-        detectedCpuName: hints.cleanCpuName ?? undefined,
-        detectedGpuName: hints.cleanGpuName ?? undefined,
-        os: hints.osHint,
-        ramGB: nextRam,
-        storageFreeGB:
-          hints.freeStorageGB !== null && hints.freeStorageGB > activeRig.storageFreeGB
-            ? hints.freeStorageGB
-            : activeRig.storageFreeGB,
-      });
+      if (hints.detectionSource === 'Local System Scan' || hints.matchedGpuId) {
+        updateRig({
+          ...activeRig,
+          cpuId: hints.suggestedCpuId ?? activeRig.cpuId,
+          gpuId: hints.matchedGpuId ?? activeRig.gpuId,
+          detectedCpuName: hints.cleanCpuName ?? undefined,
+          detectedGpuName: hints.cleanGpuName ?? undefined,
+          os: hints.osHint,
+          ramGB: nextRam,
+          storageFreeGB:
+            hints.freeStorageGB !== null && hints.freeStorageGB > activeRig.storageFreeGB
+              ? hints.freeStorageGB
+              : activeRig.storageFreeGB,
+        });
+      }
 
       if (hints.detectionSource === 'Local System Scan') {
         triggerToast(
@@ -170,7 +176,7 @@ export function CatalogPage() {
       } else {
         triggerToast(
           'MASKED GPU',
-          `Browser masked GPU (${hints.rawGpuRenderer ?? 'none'}). Pick GPU in Set Up My Device.`
+          'Browser privacy shields hid your GPU. Allow fingerprinting for this site or pick GPU manually.'
         );
       }
     } finally {
@@ -188,8 +194,12 @@ export function CatalogPage() {
     setPage(1);
   };
 
+  const safeDetectedGpu =
+    activeRig.detectedGpuName && !isMaskedRenderer(activeRig.detectedGpuName)
+      ? activeRig.detectedGpuName
+      : null;
   const gpuDisplay =
-    activeRig.detectedGpuName ||
+    safeDetectedGpu ||
     (GPU_MAP.get(activeRig.gpuId)?.label ?? activeRig.gpuId)
       .replace('NVIDIA GeForce ', '')
       .replace('AMD Radeon ', '');
@@ -252,13 +262,15 @@ export function CatalogPage() {
             )}
             <span className="text-slate-400">GPU:</span>{' '}
             <strong className="text-white">
-              {lastHints.cleanGpuName ?? lastHints.rawGpuRenderer ?? 'No GPU adapter string'}
+              {lastHints.matchedGpuId
+                ? lastHints.cleanGpuName ?? lastHints.rawGpuRenderer
+                : `Hidden by browser (${lastHints.rawGpuRenderer ?? 'No adapter'})`}
             </strong>
             {!lastHints.matchedGpuId && (
               <>
                 {' · '}
                 <Link to="/my-rig" className="text-[#FFD600] underline">
-                  Browser masked GPU — select manually →
+                  Allow fingerprinting in Shields &amp; retry, or select GPU manually →
                 </Link>
               </>
             )}

@@ -8,7 +8,12 @@ import {
 } from './engine';
 import { fastUpgradeDelta, fastVerdict, precomputeAllScores } from './fastCatalog';
 import { decodeRigFromSearch, encodeRigToQuery } from './rigStorage';
-import { matchCpuFromString, matchGpuFromRenderer } from './browserDetect';
+import {
+  cleanHardwareDisplayName,
+  isMaskedRenderer,
+  matchCpuFromString,
+  matchGpuFromRenderer,
+} from './browserDetect';
 import type { GameIndexItem, UserRigProfile } from '../../types/catalog';
 
 const BUDGET_RIG: UserRigProfile = {
@@ -175,6 +180,14 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
     expect(
       matchGpuFromRenderer('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)))')
     ).toEqual({ gpuId: null, confidence: 'masked' });
+
+    expect(matchGpuFromRenderer('Brave')).toEqual({ gpuId: null, confidence: 'masked' });
+    expect(isMaskedRenderer('Brave')).toBe(true);
+    expect(isMaskedRenderer('WebKit WebGL')).toBe(true);
+    expect(cleanHardwareDisplayName('Brave')).toBeNull();
+    expect(cleanHardwareDisplayName('ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU Direct3D11 vs_5_0 ps_5_0)')).toBe(
+      'NVIDIA GeForce RTX 3050 Laptop GPU'
+    );
 
     expect(matchGpuFromRenderer('nvidia lovelace')).toEqual({
       gpuId: 'nvidia-rtx-4060',

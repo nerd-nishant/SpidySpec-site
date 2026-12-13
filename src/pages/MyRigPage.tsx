@@ -131,19 +131,21 @@ export function MyRigPage() {
           ? detected.deviceMemoryHintGB
           : activeRig.ramGB;
 
-      updateRig({
-        ...activeRig,
-        cpuId: detected.suggestedCpuId ?? activeRig.cpuId,
-        gpuId: detected.matchedGpuId ?? activeRig.gpuId,
-        detectedCpuName: detected.cleanCpuName ?? undefined,
-        detectedGpuName: detected.cleanGpuName ?? undefined,
-        os: detected.osHint,
-        ramGB: nextRam,
-        storageFreeGB:
-          detected.freeStorageGB !== null && detected.freeStorageGB > activeRig.storageFreeGB
-            ? detected.freeStorageGB
-            : activeRig.storageFreeGB,
-      });
+      if (detected.detectionSource === 'Local System Scan' || detected.matchedGpuId) {
+        updateRig({
+          ...activeRig,
+          cpuId: detected.suggestedCpuId ?? activeRig.cpuId,
+          gpuId: detected.matchedGpuId ?? activeRig.gpuId,
+          detectedCpuName: detected.cleanCpuName ?? undefined,
+          detectedGpuName: detected.cleanGpuName ?? undefined,
+          os: detected.osHint,
+          ramGB: nextRam,
+          storageFreeGB:
+            detected.freeStorageGB !== null && detected.freeStorageGB > activeRig.storageFreeGB
+              ? detected.freeStorageGB
+              : activeRig.storageFreeGB,
+        });
+      }
 
       if (detected.detectionSource === 'Local System Scan') {
         triggerToast(
@@ -160,7 +162,7 @@ export function MyRigPage() {
       } else {
         triggerToast(
           'MASKED GPU',
-          `Browser hid exact GPU (${detected.rawGpuRenderer ?? 'none'}); pick GPU manually`
+          'Browser privacy shields hid your GPU. Allow fingerprinting for this site or pick GPU below.'
         );
       }
     } finally {
@@ -421,7 +423,9 @@ export function MyRigPage() {
             <div className="text-slate-300">
               <span className="text-slate-500">Your GPU:</span>{' '}
               <span className="font-mono-tabular text-white">
-                {detectedHints.cleanGpuName ?? detectedHints.rawGpuRenderer ?? 'Unavailable'}
+                {detectedHints.matchedGpuId
+                  ? detectedHints.cleanGpuName ?? detectedHints.rawGpuRenderer
+                  : `Hidden by browser (${detectedHints.rawGpuRenderer ?? 'Unavailable'}) — disable fingerprinting protection in Brave Shields & retry, or select your GPU below`}
               </span>
             </div>
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-400">

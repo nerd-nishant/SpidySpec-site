@@ -1,5 +1,6 @@
 import { CPU_MAP, DEFAULT_RIGS_PRESETS, GPU_MAP } from '../../data/hardwareTiers';
 import type { GlitchMode, OsOption, UserRigProfile } from '../../types/catalog';
+import { isMaskedRenderer } from './browserDetect';
 
 const RIGS_KEY = 'spidyspec_rigs_v1';
 const LEGACY_RIGS_KEY = 'spiderspec_rigs_v1';
@@ -43,10 +44,16 @@ function sanitizeRigProfile(raw: unknown): UserRigProfile | null {
   };
 
   if (typeof r.detectedCpuName === 'string' && r.detectedCpuName.trim()) {
-    profile.detectedCpuName = sanitizeName(r.detectedCpuName, '', 80);
+    const cleanedCpu = sanitizeName(r.detectedCpuName, '', 80);
+    if (cleanedCpu && !isMaskedRenderer(cleanedCpu)) {
+      profile.detectedCpuName = cleanedCpu;
+    }
   }
   if (typeof r.detectedGpuName === 'string' && r.detectedGpuName.trim()) {
-    profile.detectedGpuName = sanitizeName(r.detectedGpuName, '', 80);
+    const cleanedGpu = sanitizeName(r.detectedGpuName, '', 80);
+    if (cleanedGpu && !isMaskedRenderer(cleanedGpu)) {
+      profile.detectedGpuName = cleanedGpu;
+    }
   }
   return profile;
 }

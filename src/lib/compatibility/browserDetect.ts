@@ -20,8 +20,34 @@ export interface BrowserHardwareHints {
   osHint: OsOption;
 }
 
+const MASKED_OR_SW_PATTERNS = [
+  /swiftshader/i,
+  /llvmpipe/i,
+  /software\s+adapter/i,
+  /microsoft\s+basic\s+render/i,
+  /^webgl\s*$/i,
+  /^webkit\s*webgl/i,
+  /^mozilla/i,
+  /\bbrave\b/i,
+  /^(?:firefox|safari|chrome|edge|opera|vivaldi|duckduckgo|tor|librewolf|chromium)\b/i,
+  /^(?:masked|hidden|redacted|blocked|spoofed|unavailable|unknown|generic|default)$/i,
+];
+
+export function isMaskedRenderer(raw: string | null | undefined): boolean {
+  const s = (raw || '').trim();
+  if (!s || s.length < 4) return true;
+  if (MASKED_OR_SW_PATTERNS.some((p) => p.test(s))) return true;
+  if (
+    /^angle\s*\((?:google|generic|brave)/i.test(s) &&
+    !/(nvidia|geforce|radeon|intel|apple|rtx|gtx|rx|arc)/i.test(s)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function cleanHardwareDisplayName(raw: string | null | undefined): string | null {
-  if (!raw) return null;
+  if (!raw || isMaskedRenderer(raw)) return null;
   let s = raw.trim();
   // Extract inner GPU name from Chrome ANGLE strings: "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 A Laptop GPU (0x...) Direct3D11...)"
   const angleMatch = s.match(/^ANGLE\s*\([^,]+,\s*([^)]+?)(?:\s*\(0x[0-9a-f]+\))?\s*(?:Direct3D|OpenGL|Vulkan|Metal|D3D)/i);
@@ -32,29 +58,7 @@ export function cleanHardwareDisplayName(raw: string | null | undefined): string
   s = s.replace(/\s+vs_\d+_\d+\s+ps_\d+_\d+.*$/i, '');
   s = s.replace(/\s*\(R\)|\s*\(TM\)/gi, '');
   s = s.replace(/\s{2,}/g, ' ').trim();
-  return s || null;
-}
-
-const MASKED_OR_SW_PATTERNS = [
-  /swiftshader/i,
-  /llvmpipe/i,
-  /software\s+adapter/i,
-  /microsoft\s+basic\s+render/i,
-  /^webgl\s*$/i,
-  /^mozilla/i,
-];
-
-function isMaskedRenderer(raw: string): boolean {
-  const s = raw.trim();
-  if (!s || s.length < 4) return true;
-  if (MASKED_OR_SW_PATTERNS.some((p) => p.test(s))) return true;
-  if (
-    /^angle\s*\((?:google|generic)/i.test(s) &&
-    !/(nvidia|geforce|radeon|intel|apple|rtx|gtx|rx|arc)/i.test(s)
-  ) {
-    return true;
-  }
-  return false;
+  return !s || isMaskedRenderer(s) ? null : s;
 }
 
 export function matchCpuFromString(
@@ -370,16 +374,26 @@ export async function detectBrowserHardwareHints(): Promise<BrowserHardwareHints
   let webglSource: 'WebGL2' | 'WebGL' | 'None' = 'None';
 
   try {
-    const navGpu = (navigator as Navigator & {
+    interface WebGpuAdapterInfo {
+      description?: string;
+      device?: string;
+      vendor?: string;
+      architecture?: string;
+    }
+    interface WebGpuAdapter {
+      info?: WebGpuAdapterInfo;
+      requestAdapterInfo?: () => Promise<WebGpuAdapterInfo>;
+    }
+    const navGpu = (navigator as unknown as {
       gpu?: {
-        requestAdapter?: (opts?: { powerPreference?: string }) => Promise<{
-          info?: { description?: string; device?: string; vendor?: string; architecture?: string };
-        } | null>;
+        requestAdapter?: (opts?: { powerPreference?: string }) => Promise<WebGpuAdapter | null>;
       };
     }).gpu;
     if (navGpu?.requestAdapter) {
-      const adapter = await navGpu.requestAdapter({ powerPreference: 'high-performance' });
-      const info = adapter?.info;
+      const adapter: WebGpuAdapter | null =
+        (await navGpu.requestAdapter({ powerPreference: 'high-performance' })) ??
+        (await navGpu.requestAdapter());
+      const info = adapter?.info ?? (await adapter?.requestAdapterInfo?.());
       const desc = [info?.vendor, info?.description || info?.device || info?.architecture]
         .filter(Boolean)
         .join(' ')
