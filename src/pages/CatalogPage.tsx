@@ -1,5 +1,5 @@
-import { ArrowRight, ChevronLeft, ChevronRight, RotateCcw, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight, Download, RotateCcw, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GameCard } from '../components/GameCard';
 import { QuickPeekDrawer } from '../components/QuickPeekDrawer';
@@ -7,11 +7,9 @@ import { CPU_MAP, GPU_MAP } from '../data/hardwareTiers';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
 import {
-  applyHardwareHintsToRig,
-  detectBrowserHardwareHints,
+  applyDetectedSpecsToRig,
+  detectPcWithExe,
   getEffectiveHardwareSummary,
-  isExactDetectionSource,
-  isSpidySpecExtensionInstalled,
   type BrowserHardwareHints,
 } from '../lib/compatibility/browserDetect';
 import { fastVerdict } from '../lib/compatibility/fastCatalog';
@@ -57,6 +55,7 @@ export function CatalogPage() {
   const [page, setPage] = useState<number>(1);
   const [peekGame, setPeekGame] = useState<GameIndexItem | null>(null);
   const [detecting, setDetecting] = useState(false);
+  const [showExePrompt, setShowExePrompt] = useState(false);
   const [lastHints, setLastHints] = useState<BrowserHardwareHints | null>(null);
 
   useEffect(() => {
@@ -67,29 +66,56 @@ export function CatalogPage() {
     return () => window.clearTimeout(t);
   }, [queryInput]);
 
-  useEffect(() => {
-    const extInstalled = isSpidySpecExtensionInstalled();
-    if (hasConfiguredDevice && !extInstalled) return;
-    let cancelled = false;
-    detectBrowserHardwareHints()
-      .then((hints) => {
-        if (cancelled) return;
-        const preserveManualCpu = hasConfiguredDevice && !isExactDetectionSource(hints.detectionSource);
-        const merged = applyHardwareHintsToRig(activeRig, hints, preserveManualCpu);
-        if (merged) {
-          setLastHints(hints);
-          updateRig(merged);
+  const runExeDetect = useCallback(
+    async (silent: boolean) => {
+      if (!silent) setDetecting(true);
+      try {
+        const hints = await detectPcWithExe();
+        if (!hints) {
+          if (!silent) {
+            setShowExePrompt(true);
+            triggerToast(
+              'RUN DETECTOR',
+              'Download & run SpidySpec-Detector.exe to detect exact CPU, GPU, RAM & Storage.'
+            );
+          }
+          return;
         }
-      })
-      .catch(() => {
-        // ignore silent initial probe failure
-      });
-    return () => {
-      cancelled = true;
-    };
-    // Run on initial mount when unconfigured or extension is active
+        const merged = applyDetectedSpecsToRig(activeRig, hints);
+        setLastHints(hints);
+        setShowExePrompt(false);
+        updateRig(merged);
+
+        if (!silent) {
+          triggerToast(
+            'DETECTED',
+            `${hints.cleanCpuName ?? CPU_MAP.get(merged.cpuId)?.label} • ${
+              hints.cleanGpuName ?? GPU_MAP.get(merged.gpuId)?.label
+            } • ${merged.ramGB} GB • ${merged.storageFreeGB} GB Free`
+          );
+        }
+      } finally {
+        if (!silent) setDetecting(false);
+      }
+    },
+    [activeRig, triggerToast, updateRig]
+  );
+
+  // If SpidySpec-Detector.exe is already running on page load, sync immediately
+  useEffect(() => {
+    void runExeDetect(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Automatically detect when user returns to browser after launching SpidySpec-Detector.exe
+  useEffect(() => {
+    if (!showExePrompt) return;
+    const onFocus = () => {
+      void runExeDetect(false);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [showExePrompt, runExeDetect]);
 
   const { verdictById, rigSummary } = useMemo(() => {
     const map = new Map<string, OverallVerdict>();
@@ -160,40 +186,6 @@ export function CatalogPage() {
     [filteredGames, safePage]
   );
 
-  const handleAutoDetect = async () => {
-    setDetecting(true);
-    try {
-      const hints = await detectBrowserHardwareHints();
-      setLastHints(hints);
-      const exactScan = isExactDetectionSource(hints.detectionSource);
-      const mergedRig = applyHardwareHintsToRig(activeRig, hints, hasConfiguredDevice && !exactScan);
-      if (mergedRig) {
-        updateRig(mergedRig);
-      }
-
-      if (exactScan) {
-        triggerToast(
-          'DETECTED',
-          `${hints.cleanCpuName ?? CPU_MAP.get(mergedRig?.cpuId ?? '')?.label} • ${
-            hints.cleanGpuName ?? GPU_MAP.get(mergedRig?.gpuId ?? '')?.label
-          } • ${mergedRig?.ramGB ?? activeRig.ramGB} GB (${hints.detectionSource})`
-        );
-      } else if (hints.matchedGpuId) {
-        triggerToast(
-          hints.gpuConfidence === 'exact' ? 'EXACT GPU' : 'CLOSEST GPU',
-          `${hints.cleanGpuName ?? GPU_MAP.get(hints.matchedGpuId)?.label} (${hints.detectionSource}) • Install Extension for exact CPU`
-        );
-      } else {
-        triggerToast(
-          'MASKED GPU',
-          'Browser privacy shields hid your GPU. Install SpidySpec Extension or select GPU.'
-        );
-      }
-    } finally {
-      setDetecting(false);
-    }
-  };
-
   const resetFilters = () => {
     setQueryInput('');
     setDebouncedQuery('');
@@ -204,7 +196,7 @@ export function CatalogPage() {
     setPage(1);
   };
 
-  const hwSummary = getEffectiveHardwareSummary(activeRig, hasConfiguredDevice, lastHints);
+  const hwSummary = getEffectiveHardwareSummary(activeRig, lastHints);
   const shortGpuDisplay = hwSummary.gpuLabel
     .replace('NVIDIA GeForce ', '')
     .replace('AMD Radeon ', '');
@@ -234,7 +226,7 @@ export function CatalogPage() {
           <button
             type="button"
             disabled={detecting}
-            onClick={handleAutoDetect}
+            onClick={() => void runExeDetect(false)}
             className="inline-flex cursor-pointer items-center gap-1.5 border border-white/25 bg-[#0E0F1A] px-4 py-2.5 font-display text-xs font-bold italic tracking-wider text-slate-200 uppercase hover:border-[#00E5FF] hover:text-[#00E5FF] disabled:opacity-60"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#FFD600]" />
@@ -246,7 +238,7 @@ export function CatalogPage() {
               <span className="text-slate-400">
                 Your PC:{' '}
                 <span className="text-white">
-                  {hwSummary.cpuLabel} • {shortGpuDisplay} • {hwSummary.ramGB} GB
+                  {hwSummary.cpuLabel} • {shortGpuDisplay} • {hwSummary.ramGB} GB • {hwSummary.storageFreeGB} GB Free
                 </span>
               </span>
               <span className="text-[#22E56D]">{rigSummary.optimal} RUN GREAT</span>
@@ -255,36 +247,62 @@ export function CatalogPage() {
           )}
         </div>
 
-        {lastHints && (
-          <div className="mt-4 border border-white/20 bg-[#0E0F1A] px-4 py-2.5 text-xs text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-bold text-[#00E5FF] uppercase">{lastHints.detectionSource}:</span>
+        {showExePrompt && (
+          <div className="mt-4 sp-rec-card px-4 py-3 text-xs text-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
+                Run SpidySpec-Detector.exe
+              </span>
+              <span className="ml-2 text-slate-300">
+                Download &amp; double-click <code className="text-white">SpidySpec-Detector.exe</code> on Windows to
+                detect exact CPU, GPU, RAM &amp; Storage — then click <strong>Detect My PC</strong>.
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="/SpidySpec-Detector.exe"
+                download="SpidySpec-Detector.exe"
+                className="inline-flex items-center gap-1.5 border border-[#00E5FF] bg-[#00E5FF]/15 px-3 py-1.5 font-display text-xs font-extrabold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/25"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download SpidySpec-Detector.exe
+              </a>
+              <button
+                type="button"
+                disabled={detecting}
+                onClick={() => void runExeDetect(false)}
+                className="cursor-pointer border border-[#22E56D] bg-[#22E56D]/10 px-3 py-1.5 font-display text-xs font-extrabold italic text-[#22E56D] uppercase hover:bg-[#22E56D]/20 disabled:opacity-60"
+              >
+                {detecting ? 'Connecting...' : 'Retry Scan'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {lastHints && !showExePrompt && (
+          <div className="mt-4 border border-white/20 bg-[#0E0F1A] px-4 py-2.5 text-xs text-slate-300 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="font-bold text-[#22E56D] uppercase">{lastHints.detectionSource}:</span>
             <span>
               <span className="text-slate-400">CPU:</span>{' '}
               <strong className="text-white">{hwSummary.cpuLabel}</strong>
-              {hwSummary.cpuStatus === 'Estimated' && (
-                <span className="text-amber-300"> (Estimated)</span>
-              )}
             </span>
             <span>
               <span className="text-slate-400">GPU:</span>{' '}
               <strong className="text-white">{hwSummary.gpuLabel}</strong>
-              {hwSummary.gpuStatus === 'Masked' && (
-                <span className="text-[#FFD600]"> (Masked)</span>
-              )}
             </span>
             <span>
               <span className="text-slate-400">RAM:</span>{' '}
               <strong className="text-white">{hwSummary.ramGB} GB</strong>
-              {hwSummary.ramStatus === 'Browser Cap' && (
-                <span className="text-slate-400"> (Browser Cap)</span>
-              )}
+            </span>
+            <span>
+              <span className="text-slate-400">Storage:</span>{' '}
+              <strong className="text-white">
+                {hwSummary.storageFreeGB} GB Free
+                {lastHints.totalStorageGB ? ` / ${lastHints.totalStorageGB} GB` : ''}
+                {` (${hwSummary.hasSSD ? 'SSD/NVMe' : 'HDD'})`}
+              </strong>
             </span>
             <span>{lastHints.osHint}</span>
-            {(!lastHints.cleanCpuName || !lastHints.matchedGpuId) && (
-              <Link to="/my-rig?scanner=1" className="text-[#00E5FF] underline">
-                Install Chrome Extension / Local Scanner for exact PC specs →
-              </Link>
-            )}
           </div>
         )}
       </section>

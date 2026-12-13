@@ -1,17 +1,14 @@
-import { Check, Copy, Download, Laptop, Monitor, Plus, Puzzle, Search, Sparkles, Terminal, Trash2, Zap } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Check, Copy, Download, Laptop, Monitor, Plus, Search, Sparkles, Trash2, Zap } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { VerdictBadge } from '../components/VerdictBadge';
 import { CPU_MAP, CPU_OPTIONS, GPU_MAP, GPU_OPTIONS } from '../data/hardwareTiers';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
 import {
-  applyHardwareHintsToRig,
-  detectBrowserHardwareHints,
+  applyDetectedSpecsToRig,
+  detectPcWithExe,
   getEffectiveHardwareSummary,
-  isExactDetectionSource,
-  isSpidySpecExtensionInstalled,
-  parseLocalHardwarePayload,
 } from '../lib/compatibility/browserDetect';
 import { fastUpgradeDelta, fastVerdict } from '../lib/compatibility/fastCatalog';
 import { encodeRigToQuery } from '../lib/compatibility/rigStorage';
@@ -19,17 +16,13 @@ import type { OsOption, UserRigProfile } from '../types/catalog';
 
 const RAM_CHOICES = [4, 6, 8, 12, 16, 24, 32, 48, 64];
 const OS_CHOICES: OsOption[] = ['Windows 11', 'Windows 10', 'Windows 8.1', 'Windows 7', 'Linux / SteamOS'];
-const SCANNER_RUN_CMD =
-  'powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\\Downloads\\spidyspec-scanner.ps1"';
 type FormFactorFilter = 'all' | 'laptop' | 'desktop';
 
 export function MyRigPage() {
-  const [searchParams] = useSearchParams();
   const { games, scoreMap } = useCatalog();
   const {
     rigs,
     activeRig,
-    hasConfiguredDevice,
     setActiveRigId,
     updateRig,
     addRig,
@@ -37,18 +30,14 @@ export function MyRigPage() {
     triggerToast,
   } = useRig();
 
-  const extensionConnected = isSpidySpecExtensionInstalled();
-
   const [formFactor, setFormFactor] = useState<FormFactorFilter>('all');
   const [partSearch, setPartSearch] = useState('');
   const [listQuery, setListQuery] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showScannerHelper, setShowScannerHelper] = useState(() => searchParams.get('scanner') === '1');
-  const [scanJsonInput, setScanJsonInput] = useState('');
-  const [copiedScannerCmd, setCopiedScannerCmd] = useState(false);
+  const [showExePrompt, setShowExePrompt] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [detecting, setDetecting] = useState(false);
-  const [detectedHints, setDetectedHints] = useState<Awaited<ReturnType<typeof detectBrowserHardwareHints>> | null>(null);
+  const [detectedHints, setDetectedHints] = useState<Awaited<ReturnType<typeof detectPcWithExe>>>(null);
 
   // Simulator state
   const [simCpuId, setSimCpuId] = useState<string>(activeRig.cpuId);
@@ -129,65 +118,55 @@ export function MyRigPage() {
     return fastUpgradeDelta(games, scoreMap, activeRig, simulated);
   }, [games, scoreMap, activeRig, simCpuId, simGpuId, simRamGB]);
 
-  const applyDetectedHints = (detected: Awaited<ReturnType<typeof detectBrowserHardwareHints>>) => {
-    setDetectedHints(detected);
-    const exactScan = isExactDetectionSource(detected.detectionSource);
-    const mergedRig = applyHardwareHintsToRig(activeRig, detected, hasConfiguredDevice && !exactScan);
-    if (mergedRig) {
-      updateRig(mergedRig);
-    }
+  const runExeDetect = useCallback(
+    async (silent: boolean) => {
+      if (!silent) setDetecting(true);
+      try {
+        const detected = await detectPcWithExe();
+        if (!detected) {
+          if (!silent) {
+            setShowExePrompt(true);
+            triggerToast(
+              'RUN DETECTOR',
+              'Download & run SpidySpec-Detector.exe to detect exact CPU, GPU, RAM & Storage.'
+            );
+          }
+          return;
+        }
+        const mergedRig = applyDetectedSpecsToRig(activeRig, detected);
+        setDetectedHints(detected);
+        setShowExePrompt(false);
+        updateRig(mergedRig);
 
-    if (exactScan) {
-      triggerToast(
-        'DETECTED',
-        `${detected.cleanCpuName ?? CPU_MAP.get(mergedRig?.cpuId ?? '')?.label} • ${
-          detected.cleanGpuName ?? GPU_MAP.get(mergedRig?.gpuId ?? '')?.label
-        } • ${mergedRig?.ramGB ?? activeRig.ramGB} GB (${detected.detectionSource})`
-      );
-    } else if (detected.matchedGpuId) {
-      triggerToast(
-        detected.gpuConfidence === 'exact' ? 'EXACT GPU' : 'CLOSEST GPU',
-        `${detected.cleanGpuName ?? GPU_MAP.get(detected.matchedGpuId)?.label} (${detected.detectionSource}) • Install Chrome Extension for exact CPU`
-      );
-    } else {
-      setShowScannerHelper(true);
-      triggerToast(
-        'MASKED GPU',
-        'Browser shields hid hardware. Install SpidySpec Extension or select GPU manually.'
-      );
-    }
-  };
+        if (!silent) {
+          triggerToast(
+            'DETECTED',
+            `${detected.cleanCpuName ?? CPU_MAP.get(mergedRig.cpuId)?.label} • ${
+              detected.cleanGpuName ?? GPU_MAP.get(mergedRig.gpuId)?.label
+            } • ${mergedRig.ramGB} GB • ${mergedRig.storageFreeGB} GB Free`
+          );
+        }
+      } finally {
+        if (!silent) setDetecting(false);
+      }
+    },
+    [activeRig, triggerToast, updateRig]
+  );
 
-  const handleBrowserScan = async () => {
-    setDetecting(true);
-    try {
-      const detected = await detectBrowserHardwareHints();
-      applyDetectedHints(detected);
-    } finally {
-      setDetecting(false);
-    }
-  };
+  // Sync automatically if SpidySpec-Detector.exe is already running or started after returning to tab
+  useEffect(() => {
+    void runExeDetect(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const handleCopyScannerCmd = async () => {
-    try {
-      await navigator.clipboard.writeText(SCANNER_RUN_CMD);
-      setCopiedScannerCmd(true);
-      triggerToast('COPIED', 'PowerShell run command copied');
-      window.setTimeout(() => setCopiedScannerCmd(false), 2000);
-    } catch {
-      triggerToast('RUN COMMAND', SCANNER_RUN_CMD);
-    }
-  };
-
-  const handleApplyPastedScan = () => {
-    const parsed = parseLocalHardwarePayload(scanJsonInput);
-    if (!parsed) {
-      triggerToast('INVALID SCAN', 'Paste the single-line JSON printed by spidyspec-scanner.ps1');
-      return;
-    }
-    applyDetectedHints(parsed);
-    setScanJsonInput('');
-  };
+  useEffect(() => {
+    if (!showExePrompt) return;
+    const onFocus = () => {
+      void runExeDetect(false);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [showExePrompt, runExeDetect]);
 
   const handleCopyShareUrl = async () => {
     const url = `${window.location.origin}/?${encodeRigToQuery(activeRig)}`;
@@ -387,21 +366,22 @@ export function MyRigPage() {
           <button
             type="button"
             disabled={detecting}
-            onClick={handleBrowserScan}
+            onClick={() => void runExeDetect(false)}
             className="sp-btn-red inline-flex cursor-pointer items-center gap-2 px-6 py-2.5 font-display text-sm font-extrabold italic tracking-wider uppercase disabled:opacity-60"
           >
             <Sparkles className="h-4 w-4 text-[#FFD600]" />
             {detecting ? 'DETECTING PC...' : 'DETECT MY PC'}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowScannerHelper((s) => !s)}
-            className="inline-flex cursor-pointer items-center gap-1.5 border border-[#00E5FF]/50 bg-[#0E0F1A] px-4 py-2.5 font-display text-xs font-bold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/10"
+          <a
+            href="/SpidySpec-Detector.exe"
+            download="SpidySpec-Detector.exe"
+            onClick={() => setShowExePrompt(true)}
+            className="inline-flex items-center gap-1.5 border border-[#00E5FF]/60 bg-[#00E5FF]/10 px-4 py-2.5 font-display text-xs font-extrabold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/20"
           >
-            <Puzzle className="h-3.5 w-3.5" />
-            {extensionConnected ? 'Chrome Extension Connected' : 'Chrome Extension / Scanner'}
-          </button>
+            <Download className="h-3.5 w-3.5" />
+            Download SpidySpec-Detector.exe
+          </a>
 
           <button
             type="button"
@@ -419,164 +399,55 @@ export function MyRigPage() {
           </Link>
         </div>
 
-        {showScannerHelper && (
-          <div className="mt-4 sp-rec-card p-4 text-xs space-y-4">
-            {/* Option A: SpidySpec Chrome / Brave Extension */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2 font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
-                    <span>SpidySpec Chrome / Brave Extension</span>
-                    <span
-                      className={`px-2 py-0.5 text-[10px] font-bold ${
-                        extensionConnected
-                          ? 'bg-[#22E56D] text-[#08080F]'
-                          : 'bg-white/15 text-slate-300'
-                      }`}
-                    >
-                      {extensionConnected ? 'INSTALLED' : 'ONE-TIME SETUP'}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-slate-400">
-                    Uses Chrome/Brave <code className="text-slate-200">system.cpu</code> &amp;{' '}
-                    <code className="text-slate-200">system.memory</code> + offscreen GPU probe to detect exact
-                    CPU, GPU &amp; RAM automatically even with Brave Shields ON.
-                  </p>
-                </div>
-                <a
-                  href="/spidyspec-extension.zip"
-                  download="spidyspec-extension.zip"
-                  className="inline-flex items-center gap-1.5 border border-[#00E5FF] bg-[#00E5FF]/15 px-3 py-1.5 font-display text-xs font-extrabold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/25"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Download Extension (.zip)
-                </a>
+        {showExePrompt && (
+          <div className="mt-4 sp-rec-card p-4 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
+                SpidySpec-Detector.exe Required for Exact PC Scan
               </div>
-              <ol className="list-decimal list-inside space-y-0.5 text-slate-300">
-                <li>
-                  Extract <code className="text-white">spidyspec-extension.zip</code> into a folder.
-                </li>
-                <li>
-                  Open <code className="text-white">chrome://extensions</code> (or{' '}
-                  <code className="text-white">brave://extensions</code>), enable{' '}
-                  <strong className="text-white">Developer mode</strong>, click{' '}
-                  <strong className="text-white">Load unpacked</strong>, and pick the folder.
-                </li>
-                <li>
-                  Reload this tab and click <strong className="text-[#FF2242]">DETECT MY PC</strong>.
-                </li>
-              </ol>
+              <button
+                type="button"
+                disabled={detecting}
+                onClick={() => void runExeDetect(false)}
+                className="cursor-pointer border border-[#22E56D] bg-[#22E56D]/10 px-3 py-1.5 font-display text-xs font-extrabold italic text-[#22E56D] uppercase hover:bg-[#22E56D]/20 disabled:opacity-60"
+              >
+                {detecting ? 'Connecting...' : 'Detect Running EXE'}
+              </button>
             </div>
-
-            {/* Option B: Windows Local PowerShell Scanner Fallback */}
-            <div className="space-y-2 border-t border-white/15 pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-1.5 font-display text-xs font-extrabold italic text-[#FF2E93] uppercase">
-                    <Terminal className="h-3.5 w-3.5" />
-                    Alternative: Windows PowerShell Local Scanner
-                  </div>
-                  <p className="mt-0.5 text-slate-400">
-                    Read-only CIM script on <code className="text-slate-200">127.0.0.1:47821</code> (no extension needed).
-                  </p>
-                </div>
-                <a
-                  href="/spidyspec-scanner.ps1"
-                  download="spidyspec-scanner.ps1"
-                  className="inline-flex items-center gap-1.5 border border-[#FF2E93]/60 bg-[#FF2E93]/10 px-3 py-1.5 font-display text-[11px] font-extrabold italic text-[#FF2E93] uppercase hover:bg-[#FF2E93]/20"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Download .ps1
-                </a>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="flex-1 overflow-x-auto border border-white/15 bg-[#08080F] px-3 py-2 font-mono text-[11px] text-slate-200">
-                  {SCANNER_RUN_CMD}
-                </code>
-                <button
-                  type="button"
-                  onClick={handleCopyScannerCmd}
-                  className="inline-flex cursor-pointer items-center gap-1 border border-white/25 bg-[#0E0F1A] px-3 py-2 font-display text-[11px] font-bold italic text-white uppercase hover:border-[#00E5FF]"
-                >
-                  {copiedScannerCmd ? <Check className="h-3.5 w-3.5 text-[#22E56D]" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedScannerCmd ? 'Copied' : 'Copy Cmd'}
-                </button>
-                <button
-                  type="button"
-                  disabled={detecting}
-                  onClick={handleBrowserScan}
-                  className="inline-flex cursor-pointer items-center gap-1 border border-[#22E56D] bg-[#22E56D]/10 px-3 py-2 font-display text-[11px] font-extrabold italic text-[#22E56D] uppercase hover:bg-[#22E56D]/20 disabled:opacity-60"
-                >
-                  <Zap className="h-3.5 w-3.5" />
-                  {detecting ? 'Connecting...' : 'Read Running Scanner'}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={scanJsonInput}
-                  onChange={(e) => setScanJsonInput(e.target.value)}
-                  placeholder='Or paste JSON printed by scanner / extension popup Copy JSON...'
-                  className="flex-1 border border-white/20 bg-[#08080F] px-3 py-1.5 font-mono text-[11px] text-white placeholder-slate-600 focus:border-[#00E5FF] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleApplyPastedScan}
-                  className="cursor-pointer border border-[#FFD600] bg-[#FFD600]/10 px-3 py-1.5 font-display text-[11px] font-extrabold italic text-[#FFD600] uppercase hover:bg-[#FFD600]/20"
-                >
-                  Apply JSON
-                </button>
-              </div>
-            </div>
+            <ol className="list-decimal list-inside space-y-0.5 text-slate-300">
+              <li>
+                Click <strong className="text-[#00E5FF]">Download SpidySpec-Detector.exe</strong> above.
+              </li>
+              <li>
+                Double-click <code className="text-white">SpidySpec-Detector.exe</code> on Windows (if Windows asks,
+                click <em>More info → Run anyway</em>).
+              </li>
+              <li>
+                Switch back to this tab — exact CPU, GPU, RAM, SSD/HDD &amp; Storage will auto-detect immediately.
+              </li>
+            </ol>
           </div>
         )}
 
         {detectedHints && (() => {
-          const rigSummary = getEffectiveHardwareSummary(activeRig, hasConfiguredDevice, detectedHints);
-          const isExact = isExactDetectionSource(detectedHints.detectionSource);
+          const rigSummary = getEffectiveHardwareSummary(activeRig, detectedHints);
           return (
             <div className="mt-4 sp-min-card p-4 text-xs space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
                   Hardware Scan Report ({detectedHints.detectionSource})
                 </span>
-                <span
-                  className={`px-2 py-0.5 font-bold uppercase text-[10px] ${
-                    detectedHints.matchedGpuId
-                      ? 'bg-[#22E56D] text-[#08080F]'
-                      : 'bg-[#FFD600] text-[#08080F]'
-                  }`}
-                >
-                  {isExact
-                    ? 'EXACT HARDWARE (NO CAP)'
-                    : detectedHints.matchedGpuId
-                    ? `${detectedHints.gpuConfidence.toUpperCase()} GPU MATCH`
-                    : 'GPU MASKED BY BROWSER'}
+                <span className="bg-[#22E56D] text-[#08080F] px-2 py-0.5 font-bold uppercase text-[10px]">
+                  EXACT HARDWARE (NO CAP)
                 </span>
               </div>
               <div className="text-slate-300">
                 <span className="text-slate-500">CPU:</span>{' '}
                 <span className="font-mono-tabular text-white">{rigSummary.cpuLabel}</span>
-                {rigSummary.cpuStatus === 'Detected' ? (
-                  <span className="text-[#22E56D]"> (Detected)</span>
-                ) : rigSummary.cpuStatus === 'Estimated' ? (
-                  <span className="text-amber-300"> (Estimated — install Chrome Extension above for exact CPU)</span>
-                ) : null}
               </div>
               <div className="text-slate-300">
                 <span className="text-slate-500">GPU:</span>{' '}
-                <span className="font-mono-tabular text-white">
-                  {detectedHints.matchedGpuId
-                    ? rigSummary.gpuLabel
-                    : `${rigSummary.gpuLabel} (${detectedHints.rawGpuRenderer ?? 'Unavailable'})`}
-                </span>
-                {rigSummary.gpuStatus === 'Detected' ? (
-                  <span className="text-[#22E56D]"> (Detected)</span>
-                ) : rigSummary.gpuStatus === 'Masked' ? (
-                  <span className="text-[#FFD600]"> (Masked)</span>
-                ) : null}
+                <span className="font-mono-tabular text-white">{rigSummary.gpuLabel}</span>
               </div>
               <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-400">
                 <span>
@@ -586,17 +457,16 @@ export function MyRigPage() {
                   Threads: <strong className="text-white">{detectedHints.logicalCores ?? 'Unknown'}</strong>
                 </span>
                 <span>
-                  RAM:{' '}
+                  RAM: <strong className="text-white">{rigSummary.ramGB} GB</strong>
+                </span>
+                <span>
+                  Storage:{' '}
                   <strong className="text-white">
-                    {rigSummary.ramGB} GB
-                    {rigSummary.ramStatus === 'Browser Cap' ? ' (Browser Cap)' : ''}
+                    {rigSummary.storageFreeGB} GB Free
+                    {detectedHints.totalStorageGB ? ` / ${detectedHints.totalStorageGB} GB` : ''}{' '}
+                    ({rigSummary.hasSSD ? 'SSD/NVMe' : 'HDD'})
                   </strong>
                 </span>
-                {detectedHints.freeStorageGB !== null && (
-                  <span>
-                    Free Disk: <strong className="text-white">{detectedHints.freeStorageGB} GB</strong>
-                  </span>
-                )}
               </div>
             </div>
           );

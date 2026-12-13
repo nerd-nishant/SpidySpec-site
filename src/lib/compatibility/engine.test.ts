@@ -9,15 +9,13 @@ import {
 import { fastUpgradeDelta, fastVerdict, precomputeAllScores } from './fastCatalog';
 import { decodeRigFromSearch, encodeRigToQuery } from './rigStorage';
 import {
-  applyHardwareHintsToRig,
+  applyDetectedSpecsToRig,
   buildHintsFromLocalResponse,
   cleanHardwareDisplayName,
   getEffectiveHardwareSummary,
-  isExactDetectionSource,
   isMaskedRenderer,
   matchCpuFromString,
   matchGpuFromRenderer,
-  parseLocalHardwarePayload,
 } from './browserDetect';
 import type { GameIndexItem, UserRigProfile } from '../../types/catalog';
 
@@ -219,125 +217,38 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
     });
   });
 
-  it('preserves user CPU during browser GPU scans and rejects masked GPUs', () => {
-    const userLaptop: UserRigProfile = {
-      ...BUDGET_RIG,
-      cpuId: 'amd-r5-7235hs',
-      gpuId: 'nvidia-rtx-3050a-laptop',
-      detectedCpuName: 'AMD Ryzen 5 7235HS',
-    };
-
-    const browserScanMerged = applyHardwareHintsToRig(
-      userLaptop,
-      {
-        rawGpuRenderer: 'NVIDIA GeForce RTX 3050 A Laptop GPU',
-        rawCpuName: null,
-        cleanGpuName: 'NVIDIA GeForce RTX 3050 A Laptop GPU',
-        cleanCpuName: null,
-        detectionSource: 'WebGL2',
-        gpuConfidence: 'exact',
-        cpuConfidence: 'estimated',
-        matchedGpuId: 'nvidia-rtx-3050a-laptop',
-        suggestedCpuId: 'intel-i5-12450h',
-        logicalCores: 8,
-        deviceMemoryHintGB: 8,
-        ramIsCapped: true,
-        freeStorageGB: null,
-        osHint: 'Windows 11',
-      },
-      true
-    );
-
-    expect(browserScanMerged?.cpuId).toBe('amd-r5-7235hs');
-    expect(browserScanMerged?.detectedCpuName).toBe('AMD Ryzen 5 7235HS');
-    expect(browserScanMerged?.gpuId).toBe('nvidia-rtx-3050a-laptop');
-
-    const maskedResult = applyHardwareHintsToRig(
-      userLaptop,
-      {
-        rawGpuRenderer: 'Brave',
-        rawCpuName: null,
-        cleanGpuName: null,
-        cleanCpuName: null,
-        detectionSource: 'WebGL2',
-        gpuConfidence: 'masked',
-        cpuConfidence: 'estimated',
-        matchedGpuId: null,
-        suggestedCpuId: 'intel-i3-10100',
-        logicalCores: 4,
-        deviceMemoryHintGB: 8,
-        ramIsCapped: true,
-        freeStorageGB: null,
-        osHint: 'Windows 11',
-      },
-      true
-    );
-    expect(maskedResult).toBeNull();
-  });
-
-  it('parses local scanner JSON payloads and rejects malformed input', () => {
-    const parsed = parseLocalHardwarePayload(
-      JSON.stringify({
-        cpuRaw: 'AMD Ryzen 5 7235HS',
-        gpusRaw: ['Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 3050 A Laptop GPU'],
-        threads: 8,
-        ramGB: 12,
-        freeStorageGB: 30,
-        os: 'Windows 11',
-      })
-    );
-    expect(parsed).not.toBeNull();
-    expect(parsed?.detectionSource).toBe('Local System Scan');
-    expect(parsed?.suggestedCpuId).toBe('amd-r5-7235hs');
-    expect(parsed?.matchedGpuId).toBe('nvidia-rtx-3050a-laptop');
-    expect(parsed?.deviceMemoryHintGB).toBe(12);
-    expect(parsed?.ramIsCapped).toBe(false);
-
-    expect(parseLocalHardwarePayload('not json')).toBeNull();
-    expect(parseLocalHardwarePayload('[]')).toBeNull();
-
-    const savedLaptopRig: UserRigProfile = {
-      ...BUDGET_RIG,
-      cpuId: 'intel-i5-12450h',
-      gpuId: 'nvidia-rtx-3050a-laptop',
-      ramGB: 16,
-    };
-    const consistentSummary = getEffectiveHardwareSummary(savedLaptopRig, true, {
-      rawGpuRenderer: 'NVIDIA GeForce RTX 3050 A Laptop GPU',
-      rawCpuName: null,
-      cleanGpuName: 'NVIDIA GeForce RTX 3050 A Laptop GPU',
-      cleanCpuName: null,
-      detectionSource: 'WebGL2',
-      gpuConfidence: 'exact',
-      cpuConfidence: 'estimated',
-      matchedGpuId: 'nvidia-rtx-3050a-laptop',
-      suggestedCpuId: 'intel-i5-12450h',
-      logicalCores: 12,
-      deviceMemoryHintGB: 8,
-      ramIsCapped: true,
-      freeStorageGB: null,
-      osHint: 'Windows 11',
+  it('applies exact EXE CPU, GPU, RAM, storage, SSD, and OS specs cleanly', () => {
+    const exeHints = buildHintsFromLocalResponse({
+      cpuRaw: 'AMD Ryzen 5 7235HS',
+      gpusRaw: ['Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 3050 A Laptop GPU'],
+      threads: 8,
+      ramGB: 12,
+      freeStorageGB: 164,
+      totalStorageGB: 672,
+      hasSSD: true,
+      os: 'Windows 11',
     });
-    expect(consistentSummary.cpuLabel).toBe('Intel Core i5-12450H (Laptop)');
-    expect(consistentSummary.cpuStatus).toBe('Manual');
-    expect(consistentSummary.gpuLabel).toBe('NVIDIA GeForce RTX 3050 A Laptop GPU');
-    expect(consistentSummary.gpuStatus).toBe('Detected');
-    expect(consistentSummary.ramGB).toBe(16);
-    expect(consistentSummary.ramStatus).toBe('Manual');
 
-    const extHints = buildHintsFromLocalResponse(
-      {
-        cpuRaw: 'AMD Ryzen 5 7235HS',
-        gpusRaw: ['NVIDIA GeForce RTX 3050 A Laptop GPU'],
-        threads: 8,
-        ramGB: 16,
-        os: 'Windows 11',
-      },
-      'Chrome Extension'
-    );
-    expect(extHints?.detectionSource).toBe('Chrome Extension');
-    expect(isExactDetectionSource('Chrome Extension')).toBe(true);
-    expect(extHints?.suggestedCpuId).toBe('amd-r5-7235hs');
-    expect(extHints?.matchedGpuId).toBe('nvidia-rtx-3050a-laptop');
+    expect(exeHints).not.toBeNull();
+    expect(exeHints?.detectionSource).toBe('SpidySpec Detector EXE');
+    expect(exeHints?.suggestedCpuId).toBe('amd-r5-7235hs');
+    expect(exeHints?.matchedGpuId).toBe('nvidia-rtx-3050a-laptop');
+    expect(exeHints?.freeStorageGB).toBe(164);
+    expect(exeHints?.hasSSD).toBe(true);
+
+    const updated = applyDetectedSpecsToRig({ ...BUDGET_RIG, hasSSD: false, storageFreeGB: 500 }, exeHints!);
+    expect(updated.cpuId).toBe('amd-r5-7235hs');
+    expect(updated.gpuId).toBe('nvidia-rtx-3050a-laptop');
+    expect(updated.ramGB).toBe(12);
+    expect(updated.storageFreeGB).toBe(164);
+    expect(updated.hasSSD).toBe(true);
+    expect(updated.os).toBe('Windows 11');
+
+    const summary = getEffectiveHardwareSummary(updated, exeHints);
+    expect(summary.cpuLabel).toBe('AMD Ryzen 5 7235HS');
+    expect(summary.gpuLabel).toBe('NVIDIA GeForce RTX 3050 A Laptop GPU');
+    expect(summary.ramGB).toBe(12);
+    expect(summary.storageFreeGB).toBe(164);
+    expect(summary.hasSSD).toBe(true);
   });
 });
