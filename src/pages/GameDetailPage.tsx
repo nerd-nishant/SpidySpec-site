@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { GameCard } from '../components/GameCard';
 import { QuickPeekDrawer } from '../components/QuickPeekDrawer';
 import { SpiderRadarChart } from '../components/SpiderRadarChart';
+import { SpiderWebCardOverlay } from '../components/SpiderWebCardOverlay';
 import { ComponentStatusPill, VerdictBadge } from '../components/VerdictBadge';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
@@ -166,17 +167,28 @@ export function GameDetailPage() {
         </div>
       </div>
 
-      {/* Side-by-Side MINIMUM (Cyan Offset) & RECOMMENDED (Magenta Offset) Cards */}
+      {/* Side-by-Side MINIMUM & RECOMMENDED Cards with Spider-Web Hover */}
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {[
-          { title: 'MINIMUM', cardClass: 'sp-min-card p-6', rows: minRows },
-          { title: 'RECOMMENDED', cardClass: 'sp-rec-card p-6', rows: recRows },
+          {
+            title: 'MINIMUM',
+            cardClass: 'sp-min-card relative overflow-hidden p-6',
+            accent: 'cyan' as const,
+            rows: minRows,
+          },
+          {
+            title: 'RECOMMENDED',
+            cardClass: 'sp-rec-card relative overflow-hidden p-6',
+            accent: 'magenta' as const,
+            rows: recRows,
+          },
         ].map((panel) => (
           <div key={panel.title} className={panel.cardClass}>
-            <h2 className="font-display text-2xl font-black italic tracking-wide text-white uppercase">
+            <SpiderWebCardOverlay accent={panel.accent} topCorner="right" />
+            <h2 className="relative z-10 font-display text-2xl font-black italic tracking-wide text-white uppercase">
               {panel.title}
             </h2>
-            <div className="mt-4 divide-y divide-white/10">
+            <div className="relative z-10 mt-4 divide-y divide-white/10">
               {panel.rows.map((row) => (
                 <div key={row.label} className="flex items-center justify-between gap-4 py-3 text-xs">
                   <div className="flex items-baseline gap-5 min-w-0">
@@ -185,7 +197,17 @@ export function GameDetailPage() {
                     </span>
                     <span className="font-medium text-white break-words">{row.val}</span>
                   </div>
-                  {hasConfiguredDevice && <ComponentStatusPill status={row.status} />}
+                  {hasConfiguredDevice ? (
+                    <ComponentStatusPill status={row.status} />
+                  ) : (
+                    <Link
+                      to="/my-rig"
+                      title="Set up your PC to grade this spec"
+                      className="inline-flex shrink-0 items-center whitespace-nowrap rounded border border-white/15 bg-white/[0.04] px-2 py-0.5 font-display text-[10px] font-bold italic tracking-wider text-slate-400 uppercase transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF]"
+                    >
+                      Check PC
+                    </Link>
+                  )}
                 </div>
               ))}
             </div>
@@ -195,7 +217,8 @@ export function GameDetailPage() {
 
       {/* Integrated Features: Spider-Sense Diagnostic, Official Store Links & Overview */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="sp-panel p-6 lg:col-span-7 space-y-4">
+        <div className="sp-panel relative overflow-hidden p-6 lg:col-span-7 space-y-4">
+          <SpiderWebCardOverlay accent="cyan" topCorner="right" />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-display text-xl font-extrabold italic text-white uppercase">
               Official Overview &amp; Actions
@@ -283,8 +306,9 @@ export function GameDetailPage() {
           </div>
         </div>
 
-        <div className="sp-panel p-6 lg:col-span-5 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
+        <div className="sp-panel relative overflow-hidden p-6 lg:col-span-5 flex flex-col justify-between space-y-4">
+          <SpiderWebCardOverlay accent="magenta" topCorner="right" />
+          <div className="relative z-10 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-xl font-extrabold italic text-[#00E5FF] uppercase">
                 Spider-Sense Radar
