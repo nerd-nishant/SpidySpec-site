@@ -1,6 +1,6 @@
-import { Search } from 'lucide-react';
+import { ArrowLeft, Search } from 'lucide-react';
 import { useMemo } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
 import type { GlitchMode } from '../types/catalog';
@@ -11,7 +11,40 @@ const GLITCH_MODES: Array<{ id: GlitchMode; label: string }> = [
   { id: 'clean', label: 'Off' },
 ];
 
+interface SwingBackButtonProps {
+  onClick: () => void;
+  className?: string;
+}
+
+function SwingBackButton({ onClick, className = '' }: SwingBackButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Go back"
+      title="Swing back"
+      className={`group relative cursor-pointer items-center gap-1.5 overflow-hidden rounded-lg border border-[#00E5FF]/55 bg-[#0E0F1A] px-2.5 py-1.5 font-display text-xs font-extrabold italic tracking-wider text-white uppercase shadow-[-2px_2px_0_#FF2242,2px_-1px_0_#00E5FF] transition-all duration-150 hover:-translate-x-0.5 hover:border-[#FFD600] hover:text-[#FFD600] hover:shadow-[-3px_3px_0_#FF2242,3px_-2px_0_#00E5FF] active:translate-x-0 ${className}`}
+    >
+      {/* Subtle web-corner accent anchored to top-left */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className="pointer-events-none absolute -top-0.5 -left-0.5 h-3.5 w-3.5 text-[#00E5FF]/45 transition-colors group-hover:text-[#FFD600]/60"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      >
+        <path d="M0 0 L18 6 M0 0 L10 14 M0 0 L4 20 M6 2 Q4 7 1 9 M12 4 Q8 11 2 15" />
+      </svg>
+      <ArrowLeft className="relative h-3.5 w-3.5 text-[#00E5FF] transition-transform duration-150 group-hover:-translate-x-0.5 group-hover:text-[#FFD600]" />
+      <span className="relative">Back</span>
+    </button>
+  );
+}
+
 export function Navbar() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const { games } = useCatalog();
   const {
     playlistIds,
@@ -21,6 +54,15 @@ export function Navbar() {
     acceptSharedRig,
     dismissSharedRig,
   } = useRig();
+
+  const showTopBack = location.pathname !== '/';
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/');
+    }
+  };
 
   const validQueueCount = useMemo(() => {
     if (games.length === 0) return playlistIds.length;
@@ -61,23 +103,39 @@ export function Navbar() {
         </div>
       )}
 
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-        <Link to="/" className="group inline-flex items-center gap-2 select-none">
-          <img
-            src="/favicon.svg"
-            alt=""
-            aria-hidden="true"
-            className="h-7 w-7 shrink-0 transition-transform duration-150 group-hover:scale-105"
+      <div className="relative">
+        {showTopBack && (
+          <SwingBackButton
+            onClick={handleBack}
+            className="hidden min-[1400px]:inline-flex min-[1400px]:absolute min-[1400px]:left-4 min-[1400px]:top-1/2 min-[1400px]:-translate-y-1/2"
           />
-          <span className="inline-flex items-baseline">
-            <span className="font-display text-2xl font-black italic tracking-tight text-white sp-glitch-white">
-              SPIDY
-            </span>
-            <span className="font-display text-2xl font-black italic tracking-tight sp-glitch-red">
-              SPEC
-            </span>
-          </span>
-        </Link>
+        )}
+
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-3">
+            {showTopBack && (
+              <SwingBackButton
+                onClick={handleBack}
+                className="inline-flex min-[1400px]:hidden"
+              />
+            )}
+            <Link to="/" className="group inline-flex items-center gap-2 select-none">
+              <img
+                src="/favicon.svg"
+                alt=""
+                aria-hidden="true"
+                className="h-7 w-7 shrink-0 transition-transform duration-150 group-hover:scale-105"
+              />
+              <span className="inline-flex items-baseline">
+                <span className="font-display text-2xl font-black italic tracking-tight text-white sp-glitch-white">
+                  SPIDY
+                </span>
+                <span className="font-display text-2xl font-black italic tracking-tight sp-glitch-red">
+                  SPEC
+                </span>
+              </span>
+            </Link>
+          </div>
 
         <nav className="flex flex-wrap items-center gap-5 sm:gap-7" aria-label="Main navigation">
           <Link
@@ -124,6 +182,7 @@ export function Navbar() {
             ))}
           </div>
         </nav>
+        </div>
       </div>
     </header>
   );

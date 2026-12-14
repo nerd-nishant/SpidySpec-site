@@ -120,14 +120,7 @@ export function GameDetailPage() {
     <div className="space-y-8">
       {/* Header matching Reference Screenshot 2 */}
       <div>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 font-display text-xs font-extrabold italic tracking-wider text-slate-400 uppercase hover:text-white"
-        >
-          ← ALL GAMES
-        </Link>
-
-        <div className="mt-4 font-display text-xs font-extrabold italic tracking-wider text-[#00E5FF] uppercase">
+        <div className="font-display text-xs font-extrabold italic tracking-wider text-[#00E5FF] uppercase">
           {(indexItem.g[0] ?? 'PC').toUpperCase()}
           {indexItem.y ? ` • ${indexItem.y}` : ''}
         </div>
