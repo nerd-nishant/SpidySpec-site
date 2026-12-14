@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { HangingSpidey } from './components/HangingSpidey';
 import { Navbar } from './components/Navbar';
 import { PortalTransition } from './components/PortalTransition';
 import { SpiderWebCanvas } from './components/SpiderWebCanvas';
@@ -20,6 +21,7 @@ export function App() {
           <div className="relative min-h-screen sp-canvas-bg text-[#F5F6FA]">
             <WebIntroLoader />
             <SpiderWebCanvas />
+            <HangingSpidey />
             <Navbar />
             <PortalTransition>
               <Routes>
