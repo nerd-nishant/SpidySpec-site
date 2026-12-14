@@ -94,17 +94,31 @@ export function GameDetailPage() {
   ];
 
   const recRows = [
-    { label: 'PROCESSOR', val: recBlock?.cpu ?? indexItem.rec?.cpu ?? 'Not specified' },
-    { label: 'GRAPHICS', val: recBlock?.gpu ?? indexItem.rec?.gpu ?? 'Not specified' },
+    {
+      label: 'PROCESSOR',
+      val: recBlock?.cpu ?? indexItem.rec?.cpu ?? 'Not specified',
+      status: report.components.cpu.recStatus ?? 'UNKNOWN',
+    },
+    {
+      label: 'GRAPHICS',
+      val: recBlock?.gpu ?? indexItem.rec?.gpu ?? 'Not specified',
+      status: report.components.gpu.recStatus ?? 'UNKNOWN',
+    },
     {
       label: 'MEMORY',
       val: recBlock?.ram ?? (indexItem.rec?.ram !== undefined ? `${indexItem.rec.ram} GB RAM` : 'Not specified'),
+      status: report.components.ram.recStatus ?? 'UNKNOWN',
     },
     {
       label: 'STORAGE',
       val: recBlock?.storage ?? (indexItem.rec?.sto !== undefined ? `${indexItem.rec.sto} GB` : 'Not specified'),
+      status: report.components.storage.recStatus ?? 'UNKNOWN',
     },
-    { label: 'OS', val: recBlock?.os ?? indexItem.rec?.os ?? 'Not specified' },
+    {
+      label: 'OS',
+      val: recBlock?.os ?? indexItem.rec?.os ?? 'Not specified',
+      status: report.components.os.recStatus ?? 'UNKNOWN',
+    },
   ];
 
   const steamUrl =
@@ -154,40 +168,29 @@ export function GameDetailPage() {
 
       {/* Side-by-Side MINIMUM (Cyan Offset) & RECOMMENDED (Magenta Offset) Cards */}
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <div className="sp-min-card p-6">
-          <h2 className="font-display text-2xl font-black italic tracking-wide text-white uppercase">
-            MINIMUM
-          </h2>
-          <div className="mt-4 divide-y divide-white/10">
-            {minRows.map((row) => (
-              <div key={row.label} className="flex items-center justify-between gap-4 py-3 text-xs">
-                <div className="flex items-baseline gap-5 min-w-0">
-                  <span className="w-20 shrink-0 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                    {row.label}
-                  </span>
-                  <span className="font-medium text-white break-words">{row.val}</span>
+        {[
+          { title: 'MINIMUM', cardClass: 'sp-min-card p-6', rows: minRows },
+          { title: 'RECOMMENDED', cardClass: 'sp-rec-card p-6', rows: recRows },
+        ].map((panel) => (
+          <div key={panel.title} className={panel.cardClass}>
+            <h2 className="font-display text-2xl font-black italic tracking-wide text-white uppercase">
+              {panel.title}
+            </h2>
+            <div className="mt-4 divide-y divide-white/10">
+              {panel.rows.map((row) => (
+                <div key={row.label} className="flex items-center justify-between gap-4 py-3 text-xs">
+                  <div className="flex items-baseline gap-5 min-w-0">
+                    <span className="w-20 shrink-0 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                      {row.label}
+                    </span>
+                    <span className="font-medium text-white break-words">{row.val}</span>
+                  </div>
+                  {hasConfiguredDevice && <ComponentStatusPill status={row.status} />}
                 </div>
-                {hasConfiguredDevice && <ComponentStatusPill status={row.status} />}
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-
-        <div className="sp-rec-card p-6">
-          <h2 className="font-display text-2xl font-black italic tracking-wide text-white uppercase">
-            RECOMMENDED
-          </h2>
-          <div className="mt-4 divide-y divide-white/10">
-            {recRows.map((row) => (
-              <div key={row.label} className="flex items-baseline gap-5 py-3 text-xs">
-                <span className="w-20 shrink-0 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                  {row.label}
-                </span>
-                <span className="font-medium text-white break-words">{row.val}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        ))}
       </section>
 
       {/* Integrated Features: Spider-Sense Diagnostic, Official Store Links & Overview */}

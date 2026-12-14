@@ -270,4 +270,17 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
     expect(highBench.fpsMed1080p).toBeGreaterThanOrEqual(highBench.fpsHigh1080p);
     expect(budgetBench.bottleneckNote).toBe('RAM Limited');
   });
+
+  it('computes recommended-tier component status pills alongside minimum specs', () => {
+    const highReport = evaluateCompatibility(SAMPLE_HEAVY_GAME, HIGH_RIG);
+    expect(highReport.components.cpu.recStatus).toBe('PASS_REC');
+    expect(highReport.components.gpu.recStatus).toBe('PASS_REC');
+    expect(highReport.components.ram.recStatus).toBe('PASS_REC');
+
+    const minOnlyGame: GameIndexItem = { ...SAMPLE_INDIE_GAME, rec: null };
+    const minOnlyReport = evaluateCompatibility(minOnlyGame, BUDGET_RIG);
+    expect(minOnlyReport.components.cpu.status).toBe('PASS_MIN');
+    expect(minOnlyReport.components.cpu.recStatus).toBe('UNKNOWN');
+    expect(minOnlyReport.components.gpu.recStatus).toBe('UNKNOWN');
+  });
 });

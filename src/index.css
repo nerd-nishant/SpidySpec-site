@@ -62,21 +62,34 @@ html[data-glitch-mode='reduced'] .sp-glitch-red {
   text-shadow: -1px 0 0 rgba(0, 229, 255, 0.55), 1px 0 0 rgba(255, 30, 230, 0.55);
 }
 
-/* Minimalist SpiderSpec Game Card (Matches Reference Screenshots 1 & 4) */
+/* Minimalist SpiderSpec Game Card with Subtle Spider-Web Hover Effect */
 .sp-card {
   background-color: #0e0f1a;
   border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 10px;
   transform: translate3d(0, 0, 0);
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease;
 }
 
 .sp-card:hover {
-  border-color: rgba(255, 255, 255, 0.9);
-  transform: translate3d(-1px, -2px, 0);
-  box-shadow: 4px 4px 0 #00e5ff, 7px 7px 0 #ff1ee6;
+  border-color: rgba(0, 229, 255, 0.55);
+  transform: translate3d(0, -3px, 0);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.68), 0 0 18px rgba(0, 229, 255, 0.14);
+}
+
+.sp-card-web {
+  opacity: 0;
+  transform: scale(0.84);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.sp-card:hover .sp-card-web {
+  opacity: 1;
+  transform: scale(1);
 }
 
 /* Minimum & Recommended Spec Cards (Cyan & Magenta Hard Offset Shadows) */

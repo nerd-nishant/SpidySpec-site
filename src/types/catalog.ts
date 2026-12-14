@@ -97,6 +97,7 @@ export interface ComponentCheck {
   minValue: string;
   recValue: string;
   status: ComponentStatus;
+  recStatus?: ComponentStatus;
   userPercent: number; // 0..100 for 5-axis Spider-Web Radar
   minPercent: number;
   recPercent: number;

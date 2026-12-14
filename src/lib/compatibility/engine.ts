@@ -213,6 +213,19 @@ function ratioToStatus(userVal: number, minVal: number | null, recVal: number | 
   return 'UNKNOWN';
 }
 
+function recommendedRowStatus(userVal: number, minVal: number | null, recVal: number | null): ComponentStatus {
+  if (recVal === null) return 'UNKNOWN';
+  if (userVal >= recVal) return 'PASS_REC';
+  if (minVal !== null) {
+    if (userVal >= minVal) return 'PASS_MIN';
+    if (userVal >= minVal * 0.85) return 'CLOSE';
+    return 'FAIL';
+  }
+  if (userVal >= recVal * 0.65) return 'PASS_MIN';
+  if (userVal >= recVal * 0.5) return 'CLOSE';
+  return 'FAIL';
+}
+
 function toRadarPercent(val: number | null, ceiling: number): number {
   if (val === null) return 0;
   return Math.max(8, Math.min(100, Math.round((val / ceiling) * 100)));
@@ -249,11 +262,22 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
   const cpuStatus = ratioToStatus(userCpu.score, minCpuScore, recCpuScore);
   const gpuStatus = ratioToStatus(userGpu.score, minGpuScore, recGpuScore);
   const ramStatus = ratioToStatus(rig.ramGB, minRam, recRam);
+  const cpuRecStatus = recommendedRowStatus(userCpu.score, minCpuScore, recCpuScore);
+  const gpuRecStatus = recommendedRowStatus(userGpu.score, minGpuScore, recGpuScore);
+  const ramRecStatus = recommendedRowStatus(rig.ramGB, minRam, recRam);
   // Storage is tracked for display/queue planning only and never blocks compatibility verdicts
   const stoStatus: ComponentStatus =
     minSto === null && recSto === null
       ? 'UNKNOWN'
       : recSto !== null && rig.storageFreeGB >= recSto
+      ? 'PASS_REC'
+      : minSto !== null && rig.storageFreeGB >= minSto
+      ? 'PASS_MIN'
+      : 'CLOSE';
+  const stoRecStatus: ComponentStatus =
+    recSto === null
+      ? 'UNKNOWN'
+      : rig.storageFreeGB >= recSto
       ? 'PASS_REC'
       : minSto !== null && rig.storageFreeGB >= minSto
       ? 'PASS_MIN'
@@ -266,6 +290,13 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
     else if (minOsReq && userOsRank >= minOsReq.rank - 1) osStatus = 'CLOSE';
     else osStatus = 'FAIL';
   }
+  let osRecStatus: ComponentStatus = 'UNKNOWN';
+  if (recOsReq) {
+    if (userOsRank >= recOsReq.rank) osRecStatus = 'PASS_REC';
+    else if (minOsReq && userOsRank >= minOsReq.rank) osRecStatus = 'PASS_MIN';
+    else if (userOsRank >= recOsReq.rank - 1) osRecStatus = 'CLOSE';
+    else osRecStatus = 'FAIL';
+  }
 
   const components: Record<'cpu' | 'gpu' | 'ram' | 'storage' | 'os', ComponentCheck> = {
     cpu: {
@@ -275,6 +306,7 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
       minValue: minCpuText,
       recValue: recCpuText,
       status: cpuStatus,
+      recStatus: cpuRecStatus,
       userPercent: toRadarPercent(userCpu.score, cpuCeiling),
       minPercent: toRadarPercent(minCpuScore, cpuCeiling),
       recPercent: toRadarPercent(recCpuScore, cpuCeiling),
@@ -292,6 +324,7 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
       minValue: minGpuText,
       recValue: recGpuText,
       status: gpuStatus,
+      recStatus: gpuRecStatus,
       userPercent: toRadarPercent(userGpu.score, gpuCeiling),
       minPercent: toRadarPercent(minGpuScore, gpuCeiling),
       recPercent: toRadarPercent(recGpuScore, gpuCeiling),
@@ -309,6 +342,7 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
       minValue: minRam !== null ? `${minRam} GB` : 'Not specified',
       recValue: recRam !== null ? `${recRam} GB` : 'Not specified',
       status: ramStatus,
+      recStatus: ramRecStatus,
       userPercent: toRadarPercent(rig.ramGB, ramCeiling),
       minPercent: toRadarPercent(minRam, ramCeiling),
       recPercent: toRadarPercent(recRam, ramCeiling),
@@ -324,6 +358,7 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
       minValue: minSto !== null ? `${minSto} GB` : 'Not specified',
       recValue: recSto !== null ? `${recSto} GB` : 'Not specified',
       status: stoStatus,
+      recStatus: stoRecStatus,
       userPercent: toRadarPercent(rig.storageFreeGB, stoCeiling),
       minPercent: toRadarPercent(minSto, stoCeiling),
       recPercent: toRadarPercent(recSto, stoCeiling),
@@ -336,6 +371,7 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
       minValue: game.min?.os ?? 'Not specified',
       recValue: game.rec?.os ?? 'Not specified',
       status: osStatus,
+      recStatus: osRecStatus,
       userPercent: Math.round((userOsRank / 4) * 100),
       minPercent: minOsReq ? Math.round((minOsReq.rank / 4) * 100) : 0,
       recPercent: recOsReq ? Math.round((recOsReq.rank / 4) * 100) : 0,
