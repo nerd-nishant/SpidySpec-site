@@ -1,15 +1,11 @@
 import { Check, Copy, Download, Laptop, Monitor, Plus, Search, Sparkles, Trash2, Zap } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { VerdictBadge } from '../components/VerdictBadge';
 import { CPU_MAP, CPU_OPTIONS, GPU_MAP, GPU_OPTIONS } from '../data/hardwareTiers';
 import { useCatalog } from '../context/CatalogContext';
 import { useRig } from '../context/RigContext';
-import {
-  applyDetectedSpecsToRig,
-  detectPcWithExe,
-  getEffectiveHardwareSummary,
-} from '../lib/compatibility/browserDetect';
+import { HardwareScanReport, usePcDetection } from '../components/HardwareScan';
 import { fastUpgradeDelta, fastVerdict } from '../lib/compatibility/fastCatalog';
 import { encodeRigToQuery } from '../lib/compatibility/rigStorage';
 import type { OsOption, UserRigProfile } from '../types/catalog';
@@ -34,10 +30,8 @@ export function MyRigPage() {
   const [partSearch, setPartSearch] = useState('');
   const [listQuery, setListQuery] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showExePrompt, setShowExePrompt] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [detecting, setDetecting] = useState(false);
-  const [detectedHints, setDetectedHints] = useState<Awaited<ReturnType<typeof detectPcWithExe>>>(null);
+  const detection = usePcDetection();
 
   // Simulator state
   const [simCpuId, setSimCpuId] = useState<string>(activeRig.cpuId);
@@ -117,50 +111,6 @@ export function MyRigPage() {
     };
     return fastUpgradeDelta(games, scoreMap, activeRig, simulated);
   }, [games, scoreMap, activeRig, simCpuId, simGpuId, simRamGB]);
-
-  const runExeDetect = useCallback(
-    async (silent: boolean) => {
-      if (!silent) setDetecting(true);
-      try {
-        const detected = await detectPcWithExe();
-        if (!detected) {
-          if (!silent) {
-            setShowExePrompt(true);
-            triggerToast(
-              'RUN DETECTOR',
-              'Download & run SpidySpec-Detector.exe to detect exact CPU, GPU, RAM & Storage.'
-            );
-          }
-          return;
-        }
-        const mergedRig = applyDetectedSpecsToRig(activeRig, detected);
-        setDetectedHints(detected);
-        setShowExePrompt(false);
-        updateRig(mergedRig);
-
-        if (!silent) {
-          triggerToast(
-            'DETECTED',
-            `${detected.cleanCpuName ?? CPU_MAP.get(mergedRig.cpuId)?.label} • ${
-              detected.cleanGpuName ?? GPU_MAP.get(mergedRig.gpuId)?.label
-            } • ${mergedRig.ramGB} GB • ${mergedRig.storageFreeGB} GB Free`
-          );
-        }
-      } finally {
-        if (!silent) setDetecting(false);
-      }
-    },
-    [activeRig, triggerToast, updateRig]
-  );
-
-  useEffect(() => {
-    if (!showExePrompt) return;
-    const onFocus = () => {
-      void runExeDetect(false);
-    };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [showExePrompt, runExeDetect]);
 
   const handleCopyShareUrl = async () => {
     const url = `${window.location.origin}/?${encodeRigToQuery(activeRig)}`;
@@ -359,23 +309,13 @@ export function MyRigPage() {
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            disabled={detecting}
-            onClick={() => void runExeDetect(false)}
+            disabled={detection.detecting}
+            onClick={detection.run}
             className="sp-btn-red inline-flex cursor-pointer items-center gap-2 px-6 py-2.5 font-display text-sm font-extrabold italic tracking-wider uppercase disabled:opacity-60"
           >
             <Sparkles className="h-4 w-4 text-[#FFD600]" />
-            {detecting ? 'DETECTING PC...' : 'DETECT MY PC'}
+            {detection.detecting ? 'DETECTING PC...' : 'DETECT MY PC'}
           </button>
-
-          <a
-            href="/SpidySpec-Detector.exe"
-            download="SpidySpec-Detector.exe"
-            onClick={() => setShowExePrompt(true)}
-            className="inline-flex items-center gap-1.5 border border-[#00E5FF]/60 bg-[#00E5FF]/10 px-4 py-2.5 font-display text-xs font-extrabold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/20"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Download SpidySpec-Detector.exe
-          </a>
 
           <button
             type="button"
@@ -393,78 +333,7 @@ export function MyRigPage() {
           </Link>
         </div>
 
-        {showExePrompt && (
-          <div className="mt-4 sp-rec-card p-4 text-xs space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
-                SpidySpec-Detector.exe Required for Exact PC Scan
-              </div>
-              <button
-                type="button"
-                disabled={detecting}
-                onClick={() => void runExeDetect(false)}
-                className="cursor-pointer border border-[#22E56D] bg-[#22E56D]/10 px-3 py-1.5 font-display text-xs font-extrabold italic text-[#22E56D] uppercase hover:bg-[#22E56D]/20 disabled:opacity-60"
-              >
-                {detecting ? 'Connecting...' : 'Detect Running EXE'}
-              </button>
-            </div>
-            <ol className="list-decimal list-inside space-y-0.5 text-slate-300">
-              <li>
-                Click <strong className="text-[#00E5FF]">Download SpidySpec-Detector.exe</strong> above.
-              </li>
-              <li>
-                Double-click <code className="text-white">SpidySpec-Detector.exe</code> on Windows (if Windows asks,
-                click <em>More info → Run anyway</em>).
-              </li>
-              <li>
-                Switch back to this tab — exact CPU, GPU, RAM, SSD/HDD &amp; Storage will auto-detect immediately.
-              </li>
-            </ol>
-          </div>
-        )}
-
-        {detectedHints && (() => {
-          const rigSummary = getEffectiveHardwareSummary(activeRig, detectedHints);
-          return (
-            <div className="mt-4 sp-min-card p-4 text-xs space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-display text-sm font-extrabold italic text-[#00E5FF] uppercase">
-                  Hardware Scan Report ({detectedHints.detectionSource})
-                </span>
-                <span className="bg-[#22E56D] text-[#08080F] px-2 py-0.5 font-bold uppercase text-[10px]">
-                  EXACT HARDWARE (NO CAP)
-                </span>
-              </div>
-              <div className="text-slate-300">
-                <span className="text-slate-500">CPU:</span>{' '}
-                <span className="font-mono-tabular text-white">{rigSummary.cpuLabel}</span>
-              </div>
-              <div className="text-slate-300">
-                <span className="text-slate-500">GPU:</span>{' '}
-                <span className="font-mono-tabular text-white">{rigSummary.gpuLabel}</span>
-              </div>
-              <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-400">
-                <span>
-                  OS: <strong className="text-white">{detectedHints.osHint}</strong>
-                </span>
-                <span>
-                  Threads: <strong className="text-white">{detectedHints.logicalCores ?? 'Unknown'}</strong>
-                </span>
-                <span>
-                  RAM: <strong className="text-white">{rigSummary.ramGB} GB</strong>
-                </span>
-                <span>
-                  Storage:{' '}
-                  <strong className="text-white">
-                    {rigSummary.storageFreeGB} GB Free
-                    {detectedHints.totalStorageGB ? ` / ${detectedHints.totalStorageGB} GB` : ''}{' '}
-                    ({rigSummary.hasSSD ? 'SSD/NVMe' : 'HDD'})
-                  </strong>
-                </span>
-              </div>
-            </div>
-          );
-        })()}
+        <HardwareScanReport detection={detection} onReview={() => setShowAdvanced(true)} />
 
         {/* Optional Expandable Storage, OS, Saved Profiles & Share Tools */}
         {showAdvanced && (

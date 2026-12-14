@@ -11,6 +11,7 @@ import {
   savePlaylistIds,
   saveRigs,
 } from '../lib/compatibility/rigStorage';
+import type { BrowserHardwareHints } from '../lib/compatibility/browserDetect';
 import type { GlitchMode, UserRigProfile } from '../types/catalog';
 
 const CONFIGURED_KEY = 'spidyspec_configured_v2';
@@ -28,7 +29,8 @@ interface RigContextValue {
   markDeviceConfigured: () => void;
   clearConfiguredDevice: () => void;
   setActiveRigId: (id: string) => void;
-  updateRig: (rig: UserRigProfile) => void;
+  scan: BrowserHardwareHints | null;
+  updateRig: (rig: UserRigProfile, scan?: BrowserHardwareHints) => void;
   addRig: (rig: UserRigProfile) => void;
   deleteRig: (id: string) => void;
   playlistIds: string[];
@@ -46,6 +48,7 @@ interface RigContextValue {
 const RigContext = createContext<RigContextValue | null>(null);
 
 export function RigProvider({ children }: { children: React.ReactNode }) {
+  const [lastScan, setLastScan] = useState<{ id: string; hints: BrowserHardwareHints } | null>(null);
   const [rigs, setRigs] = useState<UserRigProfile[]>(() => loadSavedRigs());
   const [activeRigId, setActiveRigIdState] = useState<string>(() => loadActiveRigId(loadSavedRigs()));
   const [hasConfiguredDevice, setHasConfiguredDevice] = useState<boolean>(() => {
@@ -78,6 +81,7 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
 
   const clearConfiguredDevice = useCallback(() => {
     const defaults = DEFAULT_RIGS_PRESETS.slice(0, 2);
+    setLastScan(null);
     setHasConfiguredDevice(false);
     setRigs(defaults);
     setActiveRigIdState(defaults[0].id);
@@ -113,13 +117,18 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateRig = useCallback(
-    (updated: UserRigProfile) => {
+    (updated: UserRigProfile, scan?: BrowserHardwareHints) => {
+      setLastScan(scan ? { id: updated.id, hints: scan } : null);
       setRigs((prev) => {
         const next = prev.map((r) => (r.id === updated.id ? updated : r));
         saveRigs(next);
         return next;
       });
-      markDeviceConfigured();
+      // A partial browser scan must not turn a sample profile into the user's PC.
+      if (!scan || (scan.cpuConfidence === 'exact' && scan.gpuConfidence === 'exact' &&
+          scan.deviceMemoryHintGB && !scan.ramIsCapped && scan.freeStorageGB !== null)) {
+        markDeviceConfigured();
+      }
     },
     [markDeviceConfigured]
   );
@@ -208,6 +217,7 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<RigContextValue>(
     () => ({
+      scan: lastScan?.id === activeRig.id ? lastScan.hints : null,
       rigs,
       activeRig,
       hasConfiguredDevice,
@@ -229,6 +239,7 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
       dismissSharedRig,
     }),
     [
+      lastScan,
       rigs,
       activeRig,
       hasConfiguredDevice,

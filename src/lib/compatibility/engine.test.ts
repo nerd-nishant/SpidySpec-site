@@ -217,8 +217,8 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
     });
   });
 
-  it('applies exact EXE CPU, GPU, RAM, storage, SSD, and OS specs cleanly', () => {
-    const exeHints = buildHintsFromLocalResponse({
+  it('applies exact local CPU, GPU, RAM, storage, SSD, and OS specs cleanly', () => {
+    const localHints = buildHintsFromLocalResponse({
       cpuRaw: 'AMD Ryzen 5 7235HS',
       gpusRaw: ['Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 3050 A Laptop GPU'],
       threads: 8,
@@ -229,14 +229,14 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
       os: 'Windows 11',
     });
 
-    expect(exeHints).not.toBeNull();
-    expect(exeHints?.detectionSource).toBe('SpidySpec Detector EXE');
-    expect(exeHints?.suggestedCpuId).toBe('amd-r5-7235hs');
-    expect(exeHints?.matchedGpuId).toBe('nvidia-rtx-3050a-laptop');
-    expect(exeHints?.freeStorageGB).toBe(164);
-    expect(exeHints?.hasSSD).toBe(true);
+    expect(localHints).not.toBeNull();
+    expect(localHints?.detectionSource).toBe('Local System Scan');
+    expect(localHints?.suggestedCpuId).toBe('amd-r5-7235hs');
+    expect(localHints?.matchedGpuId).toBe('nvidia-rtx-3050a-laptop');
+    expect(localHints?.freeStorageGB).toBe(164);
+    expect(localHints?.hasSSD).toBe(true);
 
-    const updated = applyDetectedSpecsToRig({ ...BUDGET_RIG, hasSSD: false, storageFreeGB: 500 }, exeHints!);
+    const updated = applyDetectedSpecsToRig({ ...BUDGET_RIG, hasSSD: false, storageFreeGB: 500 }, localHints!);
     expect(updated.cpuId).toBe('amd-r5-7235hs');
     expect(updated.gpuId).toBe('nvidia-rtx-3050a-laptop');
     expect(updated.ramGB).toBe(12);
@@ -244,7 +244,7 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
     expect(updated.hasSSD).toBe(true);
     expect(updated.os).toBe('Windows 11');
 
-    const summary = getEffectiveHardwareSummary(updated, exeHints);
+    const summary = getEffectiveHardwareSummary(updated, localHints);
     expect(summary.cpuLabel).toBe('AMD Ryzen 5 7235HS');
     expect(summary.gpuLabel).toBe('NVIDIA GeForce RTX 3050 A Laptop GPU');
     expect(summary.ramGB).toBe(12);
