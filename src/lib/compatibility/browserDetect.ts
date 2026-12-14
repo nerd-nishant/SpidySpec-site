@@ -324,8 +324,13 @@ async function readLocalHardware(): Promise<BrowserHardwareHints | null> {
   }
 }
 
-interface PcNavigator extends Navigator {
+interface PcNavigator extends Pick<Navigator, 'userAgent' | 'hardwareConcurrency'> {
   deviceMemory?: number;
+  gpu?: {
+    requestAdapter(options: { powerPreference: 'high-performance' }): Promise<{
+      info?: { description?: string };
+    } | null>;
+  };
   userAgentData?: {
     platform: string;
     getHighEntropyValues: (keys: string[]) => Promise<{ platformVersion?: string }>;
