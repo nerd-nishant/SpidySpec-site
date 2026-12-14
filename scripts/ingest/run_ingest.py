@@ -2,9 +2,10 @@
 
 Collects verified PC game titles, official descriptions, cover artwork,
 and Minimum/Recommended system requirements exclusively from official
-public APIs:
+public APIs and hardware requirement directories:
   1. Steam Store API (Top Sellers, Popular PC Games & AppDetails)
   2. FreeToGame Official PC Directory API
+  3. SystemRequirementsLab (CYRI) PC Requirements Directory
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from cyri_source import collect_cyri_games, infer_cyri_genres
 from sanitizer import (
     canonical_key,
     clean_official_title,
@@ -37,7 +39,7 @@ OUT_DIR = ROOT_DIR / "public" / "data"
 SHARDS_DIR = OUT_DIR / "shards"
 
 USER_AGENT = "SpidySpecOfficialCatalog/2.0 (+PC-Requirements-Checker)"
-SHARD_SIZE = 250
+SHARD_SIZE = 500
 
 # Flagship & iconic official PC titles guaranteed in the catalog
 FEATURED_STEAM_APPIDS = [
@@ -207,23 +209,24 @@ def discover_steam_appids(target_search_pages: int = 5) -> list[int]:
     except Exception as exc:
         print(f"[SteamFeatured] Warning: {exc}", flush=True)
 
-    # 3. SteamSpy Top 1000 official Steam App IDs
-    try:
-        spy_cache = CACHE_DIR / "steam_directory" / "steamspy_page0.json"
-        if spy_cache.exists():
-            spy = json.loads(spy_cache.read_text(encoding="utf-8"))
-        else:
-            spy = http_get_json("https://steamspy.com/api.php?request=all&page=0", timeout=20, retries=2)
-            spy_cache.parent.mkdir(parents=True, exist_ok=True)
-            spy_cache.write_text(json.dumps(spy), encoding="utf-8")
-        for appid_str in spy.keys():
-            if appid_str.isdigit():
-                appid = int(appid_str)
-                if appid not in seen:
-                    seen.add(appid)
-                    ordered.append(appid)
-    except Exception as exc:
-        print(f"[SteamSpy] Warning: {exc}", flush=True)
+    # 3. SteamSpy Top 3000 official Steam App IDs + title lookup map
+    for spy_page in range(3):
+        try:
+            spy_cache = CACHE_DIR / "steam_directory" / f"steamspy_page{spy_page}.json"
+            if spy_cache.exists():
+                spy = json.loads(spy_cache.read_text(encoding="utf-8"))
+            else:
+                spy = http_get_json(f"https://steamspy.com/api.php?request=all&page={spy_page}", timeout=20, retries=2)
+                spy_cache.parent.mkdir(parents=True, exist_ok=True)
+                spy_cache.write_text(json.dumps(spy), encoding="utf-8")
+            for appid_str in spy.keys():
+                if appid_str.isdigit():
+                    appid = int(appid_str)
+                    if appid not in seen:
+                        seen.add(appid)
+                        ordered.append(appid)
+        except Exception as exc:
+            print(f"[SteamSpy] Page {spy_page} warning: {exc}", flush=True)
 
     # Include already-cached official Steam entries
     steam_cache_dir = CACHE_DIR / "steam"
@@ -598,6 +601,68 @@ def main() -> None:
                 "requirements": reqs,
             }
 
+    # Build normalized Steam title -> AppID map from cached SteamSpy pages for cross-linking
+    steam_title_map: dict[str, int] = {}
+    for spy_file in sorted((CACHE_DIR / "steam_directory").glob("steamspy_page*.json")):
+        try:
+            spy_data = json.loads(spy_file.read_text(encoding="utf-8"))
+            for aid_str, info in spy_data.items():
+                if aid_str.isdigit() and isinstance(info, dict) and info.get("name"):
+                    k = canonical_key(clean_official_title(info["name"]))
+                    if k and k not in steam_title_map:
+                        steam_title_map[k] = int(aid_str)
+        except Exception:
+            continue
+
+    cyri_limit = int(os.environ.get("CYRI_FETCH_LIMIT", "200"))
+    cyri_items, cyri_dir_total, _ = collect_cyri_games(
+        CACHE_DIR,
+        steam_title_map,
+        fetch_limit=cyri_limit,
+    )
+    cyri_added = 0
+    cyri_merged = 0
+    for item in cyri_items:
+        title = clean_official_title(item.get("title") or "")
+        key = canonical_key(title)
+        if not key:
+            continue
+        reqs = item.get("requirements") or {}
+        if _spec_richness(reqs) < 2:
+            continue
+
+        existing = games_by_key.get(key)
+        if existing:
+            cyri_merged += 1
+            if "SystemRequirementsLab" not in existing["sources"]:
+                existing["sources"].append("SystemRequirementsLab")
+            existing["requirements"] = _merge_specs(existing["requirements"], reqs)
+            if not existing.get("coverImage") and item.get("coverImage"):
+                existing["coverImage"] = item["coverImage"]
+            if not existing.get("year") and item.get("year"):
+                existing["year"] = item["year"]
+        else:
+            cyri_added += 1
+            genres = infer_cyri_genres(
+                title,
+                item.get("description") or "",
+                item.get("listGenres") or [],
+            )
+            games_by_key[key] = {
+                "title": title,
+                "year": item.get("year"),
+                "releaseDate": str(item["year"]) if item.get("year") else None,
+                "earlyAccess": False,
+                "genres": genres,
+                "sources": ["SystemRequirementsLab"],
+                "coverImage": item.get("coverImage"),
+                "screenshots": [],
+                "description": item.get("description") or clean_summary_text("", title),
+                "steamAppId": steam_title_map.get(key),
+                "officialUrl": item.get("officialUrl"),
+                "requirements": reqs,
+            }
+
     upcoming_path = Path(__file__).resolve().parent / "upcoming_games.json"
     upcoming_added = 0
     if upcoming_path.exists():
@@ -630,6 +695,13 @@ def main() -> None:
         "sources": {
             "steam": {"games": steam_count, "status": "official_api"},
             "freetogame": {"games": len(ftg_items), "added": ftg_added, "status": "official_api"},
+            "cyri": {
+                "directoryCount": cyri_dir_total,
+                "games": len(cyri_items),
+                "added": cyri_added,
+                "merged": cyri_merged,
+                "status": "public_directory",
+            },
             "upcoming": {"added": upcoming_added, "status": "official_announcements"},
         },
         "excludedNonGame": 0,

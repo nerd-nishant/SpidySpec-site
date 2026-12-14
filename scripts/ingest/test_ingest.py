@@ -6,8 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from cyri_source import infer_cyri_genres, parse_cyri_page
 from sanitizer import canonical_key, clean_official_title, clean_summary_text, contains_forbidden_references
-from spec_parser import parse_freetogame_requirements, parse_steam_requirements
+from spec_parser import parse_freetogame_requirements, parse_html_requirements_block, parse_steam_requirements
 
 
 class OfficialCatalogTests(unittest.TestCase):
@@ -39,9 +40,65 @@ class OfficialCatalogTests(unittest.TestCase):
         self.assertEqual(ftg["minimum"]["storageGB"], 50)
 
     def test_forbidden_source_audit(self):
-        self.assertEqual(contains_forbidden_references('{"sources":["Steam Store"]}'), [])
+        self.assertEqual(contains_forbidden_references('{"sources":["Steam Store","SystemRequirementsLab"]}'), [])
         self.assertIn("gamedrive", contains_forbidden_references("gamedrive"))
         self.assertIn("oceanofgames", contains_forbidden_references("oceanofgames"))
+
+    def test_cyri_html_and_spec_field_guards(self):
+        sample_ul = """
+        <ul>
+          <li><strong>CPU</strong>: Intel Core i5-8400</li>
+          <li><strong>CPU SPEED</strong>: Info</li>
+          <li><strong>RAM</strong>: 12 GB</li>
+          <li><strong>VIDEO CARD</strong>: NVIDIA GeForce GTX 1060 3GB</li>
+          <li><strong>DEDICATED VIDEO RAM</strong>: 3072 MB</li>
+          <li><strong>OS</strong>: Windows 10</li>
+          <li><strong>FREE DISK SPACE</strong>: 60 GB</li>
+        </ul>
+        """
+        parsed_block = parse_html_requirements_block(sample_ul)
+        self.assertEqual(parsed_block["cpu"], "Intel Core i5-8400")
+        self.assertEqual(parsed_block["ramGB"], 12)
+        self.assertEqual(parsed_block["storageGB"], 60)
+        self.assertEqual(parsed_block["gpu"], "NVIDIA GeForce GTX 1060 3GB")
+
+        cyri_html = f"""
+        <html>
+          <head>
+            <meta property="og:image" content="https://s3.amazonaws.com/content.systemrequirementslab.com/global/assets/images/boxshots/ref_default/elden-ring-system-requirements.jpg" />
+          </head>
+          <body>
+            <h1><strong>Elden Ring System Requirements</strong></h1>
+            <p>Check the Elden Ring system requirements. Can I Run it? System requirements Lab runs millions of PC requirements tests on over 19,000 games a month.</p>
+            <p>Explore the Lands Between in this fantasy action RPG released in 2022.</p>
+            <div id="cyri-original-analysis">
+              <h2>Here are the Elden Ring System Requirements (Minimum)</h2>
+              {sample_ul}
+              <h2>Elden Ring Recommended Requirements</h2>
+              <ul>
+                <li><strong>CPU</strong>: Intel Core i7-8700K</li>
+                <li><strong>RAM</strong>: 16 GB</li>
+                <li><strong>VIDEO CARD</strong>: NVIDIA GeForce GTX 1070 8GB</li>
+                <li><strong>DEDICATED VIDEO RAM</strong>: 8 GB</li>
+                <li><strong>OS</strong>: Windows 10/11</li>
+                <li><strong>FREE DISK SPACE</strong>: 60 GB</li>
+              </ul>
+            </div>
+          </body>
+        </html>
+        """
+        parsed_page = parse_cyri_page(cyri_html, 18888, "elden-ring")
+        self.assertIsNotNone(parsed_page)
+        assert parsed_page is not None
+        self.assertEqual(parsed_page["title"], "Elden Ring")
+        self.assertEqual(parsed_page["year"], 2022)
+        self.assertEqual(parsed_page["requirements"]["minimum"]["ramGB"], 12)
+        self.assertEqual(parsed_page["requirements"]["recommended"]["ramGB"], 16)
+        self.assertIn("boxshots", parsed_page["coverImage"])
+        self.assertIn("Lands Between", parsed_page["description"])
+
+        genres = infer_cyri_genres("VALORANT", "tactical shooter game", [])
+        self.assertIn("Shooter", genres)
 
 
 if __name__ == "__main__":

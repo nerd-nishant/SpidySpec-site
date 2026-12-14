@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { GameCard } from '../components/GameCard';
@@ -23,18 +23,18 @@ const VERDICT_ORDER: Record<OverallVerdict, number> = {
   NO_SPECS: 4,
 };
 
-const CORE_GENRE_CHIPS = [
-  'ACTION',
-  'ADVENTURE',
-  'HORROR',
-  'INDIE',
+const PRIMARY_GENRES = ['ACTION', 'ADVENTURE', 'HORROR'] as const;
+
+const EXTRA_GENRE_ORDER = [
   'RPG',
+  'SHOOTER',
+  'INDIE',
   'RACING',
   'SANDBOX',
-  'SHOOTER',
   'SPORTS',
   'STRATEGY',
   'SIMULATION',
+  'MMO',
 ];
 
 export function CatalogPage() {
@@ -43,15 +43,35 @@ export function CatalogPage() {
   const { activeRig, hasConfiguredDevice, clearConfiguredDevice } = useRig();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const moreGenresRef = useRef<HTMLDivElement>(null);
   const [queryInput, setQueryInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [compatFilter, setCompatFilter] = useState<CompatFilter>('ALL');
   const [genreFilter, setGenreFilter] = useState<string>('ALL');
+  const [moreGenresOpen, setMoreGenresOpen] = useState(false);
   const [maxStorageGB, setMaxStorageGB] = useState<number>(0);
   const [sortMode, setSortMode] = useState<SortMode>('popular');
   const [page, setPage] = useState<number>(1);
   const [peekGame, setPeekGame] = useState<GameIndexItem | null>(null);
   const detection = usePcDetection();
+
+  useEffect(() => {
+    if (!moreGenresOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (moreGenresRef.current && !moreGenresRef.current.contains(e.target as Node)) {
+        setMoreGenresOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreGenresOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreGenresOpen]);
 
   useEffect(() => {
     if (searchParams.get('search') === '1') {
@@ -90,14 +110,42 @@ export function CatalogPage() {
     };
   }, [games, scoreMap, activeRig]);
 
-  const availableGenres = useMemo(() => {
-    const present = new Set<string>();
+  const { primaryGenres, moreGenres, genreCounts } = useMemo(() => {
+    const counts = new Map<string, number>();
     for (const g of games) {
-      for (const gen of g.g) present.add(gen.toUpperCase());
+      const seenPerGame = new Set<string>();
+      for (const gen of g.g) {
+        const upper = gen.toUpperCase();
+        if (!seenPerGame.has(upper)) {
+          seenPerGame.add(upper);
+          counts.set(upper, (counts.get(upper) ?? 0) + 1);
+        }
+      }
     }
-    const ordered = CORE_GENRE_CHIPS.filter((g) => present.has(g));
-    return ordered.length > 0 ? ordered : CORE_GENRE_CHIPS.slice(0, 9);
+
+    const primarySet = new Set<string>(PRIMARY_GENRES);
+    const primary = counts.size > 0
+      ? PRIMARY_GENRES.filter((g) => counts.has(g))
+      : [...PRIMARY_GENRES];
+
+    const extraPresent = Array.from(counts.keys()).filter((g) => !primarySet.has(g));
+    const orderRank = new Map<string, number>(EXTRA_GENRE_ORDER.map((g, i) => [g, i]));
+    extraPresent.sort((a, b) => {
+      const ra = orderRank.get(a) ?? 999;
+      const rb = orderRank.get(b) ?? 999;
+      if (ra !== rb) return ra - rb;
+      return a.localeCompare(b);
+    });
+
+    return {
+      primaryGenres: primary,
+      moreGenres: extraPresent.length > 0 ? extraPresent : EXTRA_GENRE_ORDER.slice(0, 8),
+      genreCounts: counts,
+    };
   }, [games]);
+
+  const isExtraGenreSelected =
+    genreFilter !== 'ALL' && !(PRIMARY_GENRES as readonly string[]).includes(genreFilter);
 
   const filteredGames = useMemo(() => {
     const list = games.filter((g) => {
@@ -220,7 +268,7 @@ export function CatalogPage() {
 
       {/* Search + Genre Chips Row Matching Reference Screenshots 1 & 4 */}
       <section className="space-y-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <input
             ref={searchInputRef}
             type="search"
@@ -235,9 +283,10 @@ export function CatalogPage() {
               type="button"
               onClick={() => {
                 setGenreFilter('ALL');
+                setMoreGenresOpen(false);
                 setPage(1);
               }}
-              className={`cursor-pointer border px-3 py-1.5 font-display text-xs font-extrabold italic tracking-wider uppercase transition-colors ${
+              className={`cursor-pointer rounded-md border px-3 py-1.5 font-display text-xs font-extrabold italic tracking-wider uppercase transition-colors ${
                 genreFilter === 'ALL'
                   ? 'border-[#FFD600] bg-[#FFD600] text-[#08080F]'
                   : 'border-white/30 bg-[#0E0F1A] text-white hover:border-[#00E5FF]'
@@ -245,15 +294,16 @@ export function CatalogPage() {
             >
               ALL
             </button>
-            {availableGenres.map((genre) => (
+            {primaryGenres.map((genre) => (
               <button
                 key={genre}
                 type="button"
                 onClick={() => {
                   setGenreFilter(genre);
+                  setMoreGenresOpen(false);
                   setPage(1);
                 }}
-                className={`cursor-pointer border px-3 py-1.5 font-display text-xs font-extrabold italic tracking-wider uppercase transition-colors ${
+                className={`cursor-pointer rounded-md border px-3 py-1.5 font-display text-xs font-extrabold italic tracking-wider uppercase transition-colors ${
                   genreFilter === genre
                     ? 'border-[#FFD600] bg-[#FFD600] text-[#08080F]'
                     : 'border-white/30 bg-[#0E0F1A] text-white hover:border-[#00E5FF]'
@@ -262,6 +312,84 @@ export function CatalogPage() {
                 {genre}
               </button>
             ))}
+
+            {moreGenres.length > 0 && (
+              <div ref={moreGenresRef} className="relative">
+                <button
+                  type="button"
+                  aria-expanded={moreGenresOpen}
+                  aria-haspopup="true"
+                  onClick={() => setMoreGenresOpen((prev) => !prev)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 font-display text-xs font-extrabold italic tracking-wider uppercase transition-colors ${
+                    isExtraGenreSelected
+                      ? 'border-[#FFD600] bg-[#FFD600] text-[#08080F]'
+                      : moreGenresOpen
+                        ? 'border-[#00E5FF] bg-[#141628] text-[#00E5FF]'
+                        : 'border-white/30 bg-[#0E0F1A] text-white hover:border-[#00E5FF]'
+                  }`}
+                >
+                  <span>{isExtraGenreSelected ? `MORE: ${genreFilter}` : `MORE (${moreGenres.length})`}</span>
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${moreGenresOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {moreGenresOpen && (
+                  <div
+                    role="menu"
+                    aria-label="More game genres"
+                    className="sp-panel absolute left-0 sm:left-auto sm:right-0 lg:left-0 top-full z-30 mt-2 w-72 sm:w-80 border-[#00E5FF]/50 bg-[#0E0F1A]/95 p-3 shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-md"
+                  >
+                    <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
+                      <span className="font-display text-[11px] font-bold italic tracking-wider text-[#00E5FF] uppercase">
+                        All Other Genres
+                      </span>
+                      {isExtraGenreSelected && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGenreFilter('ALL');
+                            setMoreGenresOpen(false);
+                            setPage(1);
+                          }}
+                          className="cursor-pointer font-mono text-[10px] text-slate-300 underline hover:text-[#FFD600]"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {moreGenres.map((genre) => {
+                        const count = genreCounts.get(genre);
+                        const active = genreFilter === genre;
+                        return (
+                          <button
+                            key={genre}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setGenreFilter(genre);
+                              setMoreGenresOpen(false);
+                              setPage(1);
+                            }}
+                            className={`flex cursor-pointer items-center justify-between rounded-md border px-2.5 py-1.5 text-left font-display text-xs font-extrabold italic tracking-wider uppercase transition-colors ${
+                              active
+                                ? 'border-[#FFD600] bg-[#FFD600] text-[#08080F]'
+                                : 'border-white/15 bg-[#121426] text-slate-100 hover:border-[#00E5FF] hover:text-[#00E5FF]'
+                            }`}
+                          >
+                            <span className="truncate">{genre}</span>
+                            {count !== undefined && (
+                              <span className={`ml-1 font-mono text-[10px] font-normal not-italic ${active ? 'text-[#08080F]/80' : 'text-slate-400'}`}>
+                                {count}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

@@ -250,7 +250,7 @@ export function GameDetailPage() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-lg border border-[#FF2242]/70 bg-[#FF2242]/15 px-5 py-3 font-display text-sm sm:text-base font-extrabold italic text-white uppercase hover:bg-[#FF2242]/30"
               >
-                Official Site
+                {detail.officialUrl.includes('systemrequirementslab.com') ? 'CYRI Specs' : 'Official Site'}
                 <ExternalLink className="h-4 w-4" />
               </a>
             )}

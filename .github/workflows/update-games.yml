@@ -37,7 +37,8 @@ jobs:
 
       - name: Run official catalog ingestion
         env:
-          STEAM_FETCH_LIMIT: '180'
+          STEAM_FETCH_LIMIT: '200'
+          CYRI_FETCH_LIMIT: '150'
         run: |
           python -u scripts/ingest/run_ingest.py
           python -m unittest scripts/ingest/test_ingest.py -v

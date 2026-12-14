@@ -33,10 +33,27 @@ SPEC_FIELD_MAP = {
     "hard disk space": "storage",
     "disk space": "storage",
     "hdd space": "storage",
+    "free disk space": "storage",
+    "free hard disk space": "storage",
     "additional notes": "notes",
     "sound card": "sound",
     "network": "network",
 }
+
+IGNORED_SPEC_KEYS = {
+    "cpu speed",
+    "processor speed",
+    "dedicated video ram",
+    "video ram",
+    "vram",
+    "pixel shader",
+    "vertex shader",
+    "sound",
+    "sound card",
+    "network",
+}
+
+PLACEHOLDER_VALUES = {"info", "n/a", "na", "tbd", "tba", "none", "unknown", "-"}
 
 
 def parse_size_to_gb(text: str | None) -> float | None:
@@ -82,16 +99,31 @@ def _parse_block_lines(lines: list[str]) -> dict[str, Any]:
         key_raw, val = line.split(":", 1)
         key_norm = re.sub(r"[^a-z()\s]", "", key_raw.lower()).strip()
         val = val.strip()
-        if not val:
+        if not val or val.lower() in PLACEHOLDER_VALUES:
+            continue
+
+        if key_norm in IGNORED_SPEC_KEYS:
             continue
 
         mapped = SPEC_FIELD_MAP.get(key_norm)
         if not mapped:
-            if "processor" in key_norm or "cpu" in key_norm:
+            if (
+                ("processor" in key_norm or re.search(r"\bcpu\b", key_norm))
+                and "speed" not in key_norm
+            ):
                 mapped = "cpu"
-            elif "graphic" in key_norm or "video" in key_norm or "gpu" in key_norm:
+            elif (
+                ("graphic" in key_norm or "video" in key_norm or "gpu" in key_norm)
+                and "ram" not in key_norm
+                and "vram" not in key_norm
+            ):
                 mapped = "gpu"
-            elif "memory" in key_norm or "ram" in key_norm:
+            elif (
+                ("memory" in key_norm or re.search(r"\bram\b", key_norm))
+                and "video" not in key_norm
+                and "vram" not in key_norm
+                and "dedicated" not in key_norm
+            ):
                 mapped = "ram"
             elif "storage" in key_norm or "hard" in key_norm or "disk" in key_norm or "space" in key_norm:
                 mapped = "storage"
@@ -126,6 +158,13 @@ def _parse_block_lines(lines: list[str]) -> dict[str, Any]:
         spec["notes"] = "; ".join(dict.fromkeys(notes))
 
     return spec
+
+
+def parse_html_requirements_block(fragment: str) -> dict[str, Any]:
+    """Parse an HTML fragment containing key:value requirements lines."""
+    if not fragment:
+        return {}
+    return _parse_block_lines(_html_to_lines(fragment))
 
 
 def parse_steam_requirements(pc_reqs: dict[str, Any] | list[Any] | None) -> dict[str, Any]:
