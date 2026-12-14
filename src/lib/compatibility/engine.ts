@@ -249,7 +249,15 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
   const cpuStatus = ratioToStatus(userCpu.score, minCpuScore, recCpuScore);
   const gpuStatus = ratioToStatus(userGpu.score, minGpuScore, recGpuScore);
   const ramStatus = ratioToStatus(rig.ramGB, minRam, recRam);
-  const stoStatus = ratioToStatus(rig.storageFreeGB, minSto, recSto);
+  // Storage is tracked for display/queue planning only and never blocks compatibility verdicts
+  const stoStatus: ComponentStatus =
+    minSto === null && recSto === null
+      ? 'UNKNOWN'
+      : recSto !== null && rig.storageFreeGB >= recSto
+      ? 'PASS_REC'
+      : minSto !== null && rig.storageFreeGB >= minSto
+      ? 'PASS_MIN'
+      : 'CLOSE';
 
   let osStatus: ComponentStatus = 'UNKNOWN';
   if (minOsReq || recOsReq) {
@@ -319,10 +327,7 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
       userPercent: toRadarPercent(rig.storageFreeGB, stoCeiling),
       minPercent: toRadarPercent(minSto, stoCeiling),
       recPercent: toRadarPercent(recSto, stoCeiling),
-      reason:
-        stoStatus === 'FAIL' && minSto !== null
-          ? `Needs ${minSto} GB free space (${rig.storageFreeGB} GB available)`
-          : undefined,
+      reason: undefined,
     },
     os: {
       axis: 'os',
@@ -338,7 +343,9 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
     },
   };
 
-  const tracked = Object.values(components).filter((c) => c.status !== 'UNKNOWN');
+  // Exclude storage from blocking verdicts; only evaluate CPU, GPU, RAM, and OS
+  const coreComponents = [components.cpu, components.gpu, components.ram, components.os];
+  const tracked = coreComponents.filter((c) => c.status !== 'UNKNOWN');
   if (tracked.length === 0) {
     return {
       verdict: 'NO_SPECS',
@@ -359,23 +366,23 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
 
   if (fails.length > 0) {
     verdict = 'BELOW_SPEC';
-    headline = 'Upgrade Needed';
+    headline = 'Below Minimum Specs';
     estimatedFpsHint = 'Below minimum hardware requirements';
   } else if (closes.length > 0) {
     verdict = 'BORDERLINE';
-    headline = 'Borderline / Tight Fit';
+    headline = 'Near Minimum (Tight Fit)';
     estimatedFpsHint = 'May run at 720p–1080p Low (~30 FPS)';
   } else if (nonRec.length === 0 && tracked.length >= 2) {
     verdict = 'OPTIMAL';
-    headline = 'Runs Optimal';
+    headline = 'Great (Meets Recommended)';
     estimatedFpsHint = '1080p–1440p High / 60+ FPS expected';
   } else {
     verdict = 'PLAYABLE';
-    headline = 'Playable (Meets Minimum)';
+    headline = 'Meets Minimum Specs';
     estimatedFpsHint = '1080p Low–Medium / 30–60 FPS expected';
   }
 
-  const priorityOrder: Array<'gpu' | 'cpu' | 'ram' | 'storage' | 'os'> = ['gpu', 'ram', 'cpu', 'storage', 'os'];
+  const priorityOrder: Array<'gpu' | 'cpu' | 'ram' | 'os'> = ['gpu', 'ram', 'cpu', 'os'];
   let bottleneck: string | null = null;
   for (const ax of priorityOrder) {
     const item = components[ax];
@@ -387,7 +394,7 @@ export function evaluateCompatibility(game: GameIndexItem, rig: UserRigProfile):
   if (!bottleneck && verdict === 'PLAYABLE') {
     const gap = priorityOrder.find((ax) => components[ax].status === 'PASS_MIN');
     if (gap) {
-      bottleneck = `${components[gap].label} meets Minimum but falls short of Recommended`;
+      bottleneck = `${components[gap].label} meets Minimum — upgrade to hit Recommended (Great)`;
     }
   }
 
@@ -443,5 +450,101 @@ export function computeUpgradeDelta(
     newOptimal,
     unlockedPlayable: Math.max(0, newPlayable - basePlayable),
     unlockedOptimal: Math.max(0, newOptimal - baseOptimal),
+  };
+}
+
+export interface RigBenchmarkResult {
+  verdict: OverallVerdict;
+  specTierLabel: string;
+  targetFps: number;
+  fpsLow1080p: number;
+  fpsMed1080p: number;
+  fpsHigh1080p: number;
+  recommendedPreset: string;
+  performanceScorePercent: number;
+  bottleneckNote: string;
+}
+
+function clampInt(val: number, minVal: number, maxVal: number): number {
+  return Math.max(minVal, Math.min(maxVal, Math.round(val)));
+}
+
+/**
+ * Estimates real-world FPS presets, recommended quality tier, and CPU/GPU bottleneck
+ * for benchmarking two PCs side-by-side on any game.
+ */
+export function benchmarkGameForRig(game: GameIndexItem, rig: UserRigProfile): RigBenchmarkResult {
+  const report = evaluateCompatibility(game, rig);
+  const userCpu = CPU_MAP.get(rig.cpuId) ?? CPU_OPTIONS[12];
+  const userGpu = GPU_MAP.get(rig.gpuId) ?? GPU_OPTIONS[18];
+
+  const minCpuScore = parseRequirementHardwareScore(game.min?.cpu, scoreCpuClause);
+  const recCpuScore = parseRequirementHardwareScore(game.rec?.cpu, scoreCpuClause);
+  const minGpuScore = parseRequirementHardwareScore(game.min?.gpu, scoreGpuClause);
+  const recGpuScore = parseRequirementHardwareScore(game.rec?.gpu, scoreGpuClause);
+
+  const gpuTargetRec = recGpuScore ?? (minGpuScore ? minGpuScore * 1.65 : 280);
+  const cpuTargetRec = recCpuScore ?? (minCpuScore ? minCpuScore * 1.55 : 280);
+
+  const gpuRelRec = userGpu.score / Math.max(40, gpuTargetRec);
+  const cpuRelRec = userCpu.score / Math.max(40, cpuTargetRec);
+  const weighted = gpuRelRec * 0.72 + cpuRelRec * 0.28;
+  const bottleneckCap = Math.min(gpuRelRec, cpuRelRec) * 1.28;
+  let combined = Math.min(weighted, bottleneckCap);
+
+  const minRam = game.min?.ram ?? null;
+  if (minRam !== null && rig.ramGB < minRam) {
+    combined *= 0.68;
+  }
+
+  const fpsHigh1080p = clampInt(64 * combined, 12, 200);
+  const fpsMed1080p = clampInt(fpsHigh1080p * 1.32, 16, 240);
+  const fpsLow1080p = clampInt(fpsHigh1080p * 1.68, 20, 280);
+
+  let targetFps = fpsMed1080p;
+  let recommendedPreset = '1080p Medium';
+  let specTierLabel = 'Meets Minimum Specs';
+
+  if (report.verdict === 'NO_SPECS') {
+    targetFps = clampInt(userGpu.score * 0.22, 25, 165);
+    recommendedPreset = 'Specs Pending (Estimated Tier)';
+    specTierLabel = 'Pending Official Specs';
+  } else if (report.verdict === 'OPTIMAL') {
+    targetFps = fpsHigh1080p;
+    recommendedPreset = fpsHigh1080p >= 90 ? '1440p High / 1080p Ultra' : '1080p High';
+    specTierLabel = 'Great (Recommended Specs)';
+  } else if (report.verdict === 'PLAYABLE') {
+    targetFps = fpsMed1080p;
+    recommendedPreset = '1080p Low–Medium';
+    specTierLabel = 'Meets Minimum Specs';
+  } else if (report.verdict === 'BORDERLINE') {
+    targetFps = fpsLow1080p;
+    recommendedPreset = '1080p Low (30 FPS Target)';
+    specTierLabel = 'Near Minimum';
+  } else {
+    targetFps = clampInt(fpsLow1080p * 0.85, 12, 90);
+    recommendedPreset = '720p Low (Below Min)';
+    specTierLabel = 'Below Minimum';
+  }
+
+  let bottleneckNote = 'Well Balanced';
+  if (report.components.ram.status === 'FAIL') {
+    bottleneckNote = 'RAM Limited';
+  } else if (gpuRelRec < cpuRelRec * 0.86) {
+    bottleneckNote = 'GPU Bound';
+  } else if (cpuRelRec < gpuRelRec * 0.86) {
+    bottleneckNote = 'CPU Bound';
+  }
+
+  return {
+    verdict: report.verdict,
+    specTierLabel,
+    targetFps,
+    fpsLow1080p,
+    fpsMed1080p,
+    fpsHigh1080p,
+    recommendedPreset,
+    performanceScorePercent: clampInt(combined * 100, 15, 220),
+    bottleneckNote,
   };
 }

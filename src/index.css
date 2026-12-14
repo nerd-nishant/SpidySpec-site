@@ -58,10 +58,15 @@ html[data-glitch-mode='reduced'] .sp-glitch-white {
   text-shadow: -1px 0 0 rgba(0, 229, 255, 0.65), 1px 0 0 rgba(255, 34, 66, 0.65);
 }
 
+html[data-glitch-mode='reduced'] .sp-glitch-red {
+  text-shadow: -1px 0 0 rgba(0, 229, 255, 0.55), 1px 0 0 rgba(255, 30, 230, 0.55);
+}
+
 /* Minimalist SpiderSpec Game Card (Matches Reference Screenshots 1 & 4) */
 .sp-card {
   background-color: #0e0f1a;
   border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
   transform: translate3d(0, 0, 0);
   transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -74,27 +79,25 @@ html[data-glitch-mode='reduced'] .sp-glitch-white {
   box-shadow: 4px 4px 0 #00e5ff, 7px 7px 0 #ff1ee6;
 }
 
-html[data-glitch-mode='clean'] .sp-card:hover {
-  transform: translate3d(0, -1px, 0);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-}
-
 /* Minimum & Recommended Spec Cards (Cyan & Magenta Hard Offset Shadows) */
 .sp-min-card {
   background-color: #0e0f1a;
   border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
   box-shadow: 6px 6px 0 #00e5ff;
 }
 
 .sp-rec-card {
   background-color: #0e0f1a;
   border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
   box-shadow: 6px 6px 0 #ff1ee6;
 }
 
 .sp-panel {
   background-color: #0e0f1a;
   border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
 }
 
 /* Crimson CTA Button with Crisp Inner White Frame */
@@ -102,6 +105,7 @@ html[data-glitch-mode='clean'] .sp-card:hover {
   background-color: #ff2242;
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 8px;
   box-shadow: 0 0 0 3px #ff2242;
   transition: transform 120ms ease, filter 120ms ease, box-shadow 120ms ease;
 }
@@ -116,39 +120,53 @@ html[data-glitch-mode='clean'] .sp-card:hover {
   transform: translate3d(1px, 1px, 0);
 }
 
-/* Route Portal Wipe */
-@keyframes spPortalSlideA {
-  0% { transform: translate3d(-105%, 0, 0); opacity: 0.9; }
-  45% { transform: translate3d(0%, 0, 0); opacity: 0.85; }
-  100% { transform: translate3d(105%, 0, 0); opacity: 0; }
+/* Subtle Spider-Web Route Transition & Desktop Intro Animations */
+@keyframes spWebLineSweep {
+  0% { transform: scaleX(0); opacity: 0; }
+  30% { opacity: 0.55; }
+  70% { transform: scaleX(1); opacity: 0.4; }
+  100% { transform: scaleX(1); opacity: 0; }
 }
 
-@keyframes spPortalSlideB {
-  0% { transform: translate3d(105%, 0, 0); opacity: 0.85; }
-  45% { transform: translate3d(0%, 0, 0); opacity: 0.8; }
-  100% { transform: translate3d(-105%, 0, 0); opacity: 0; }
-}
-
-.sv-portal-slice-a {
-  animation: spPortalSlideA 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.sp-web-sweep {
+  transform-origin: left center;
+  animation: spWebLineSweep 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
-.sv-portal-slice-b {
-  animation: spPortalSlideB 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+@keyframes spWebPulseOut {
+  0% { transform: scale(0.86); opacity: 0.5; }
+  100% { transform: scale(1.06); opacity: 0; }
+}
+
+.sp-web-pulse {
+  transform-origin: center;
+  animation: spWebPulseOut 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
-@keyframes svScanSweep {
-  0% { transform: translate3d(0, -10%, 0); opacity: 0; }
-  15% { opacity: 0.9; }
-  85% { opacity: 0.9; }
-  100% { transform: translate3d(0, 420%, 0); opacity: 0; }
+@keyframes spShootStrand {
+  0% { stroke-dashoffset: 900; opacity: 0.3; }
+  45% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0.85; }
 }
 
-.sv-scan-beam {
-  animation: svScanSweep 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
+.sp-intro-strand {
+  stroke-dasharray: 900;
+  stroke-dashoffset: 900;
+  animation: spShootStrand 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes spBurstRings {
+  0% { transform: scale(0.15); opacity: 0; }
+  35% { opacity: 0.9; }
+  100% { transform: scale(1); opacity: 0.72; }
+}
+
+.sp-intro-rings {
+  transform-origin: center;
+  opacity: 0;
+  animation: spBurstRings 480ms cubic-bezier(0.22, 1, 0.36, 1) 300ms forwards;
 }
 
 ::-webkit-scrollbar {

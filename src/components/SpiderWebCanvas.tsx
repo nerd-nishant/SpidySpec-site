@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { useRig } from '../context/RigContext';
 
 export function SpiderWebCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { glitchMode } = useRig();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -85,14 +83,12 @@ export function SpiderWebCanvas() {
     const renderFrame = (time: number) => {
       ctx.clearRect(0, 0, width, height);
 
-      if (glitchMode !== 'clean') {
-        pointer.x += (pointer.targetX - pointer.x) * 0.07;
-        pointer.y += (pointer.targetY - pointer.y) * 0.07;
-      }
+      pointer.x += (pointer.targetX - pointer.x) * 0.07;
+      pointer.y += (pointer.targetY - pointer.y) * 0.07;
 
-      const normX = (pointer.x / Math.max(1, width) - 0.5) * (glitchMode === 'full' ? 12 : 4);
-      const normY = (pointer.y / Math.max(1, height) - 0.5) * (glitchMode === 'full' ? 12 : 4);
-      const breath = glitchMode === 'clean' ? 0 : Math.sin(time * 0.001) * 3;
+      const normX = (pointer.x / Math.max(1, width) - 0.5) * 8;
+      const normY = (pointer.y / Math.max(1, height) - 0.5) * 8;
+      const breath = Math.sin(time * 0.001) * 3;
 
       const topRightR = Math.min(620, Math.max(300, width * 0.45));
       // Primary crisp top-right spider web (matches reference screenshots)
@@ -123,7 +119,7 @@ export function SpiderWebCanvas() {
         0.6
       );
 
-      if (glitchMode !== 'clean' && !document.hidden) {
+      if (!document.hidden) {
         rafId = window.requestAnimationFrame(renderFrame);
       }
     };
@@ -134,7 +130,7 @@ export function SpiderWebCanvas() {
     };
 
     const onVisibility = () => {
-      if (!document.hidden && glitchMode !== 'clean') {
+      if (!document.hidden) {
         window.cancelAnimationFrame(rafId);
         rafId = window.requestAnimationFrame(renderFrame);
       }
@@ -142,13 +138,9 @@ export function SpiderWebCanvas() {
 
     resize();
     window.addEventListener('resize', resize, { passive: true });
-    if (glitchMode !== 'clean') {
-      window.addEventListener('pointermove', onPointerMove, { passive: true });
-      document.addEventListener('visibilitychange', onVisibility);
-      rafId = window.requestAnimationFrame(renderFrame);
-    } else {
-      renderFrame(0);
-    }
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    rafId = window.requestAnimationFrame(renderFrame);
 
     return () => {
       window.cancelAnimationFrame(rafId);
@@ -156,7 +148,7 @@ export function SpiderWebCanvas() {
       window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [glitchMode]);
+  }, []);
 
   return (
     <canvas

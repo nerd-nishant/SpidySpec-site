@@ -101,7 +101,6 @@ export function fastVerdict(scores: PrecomputedGameScores | undefined, rig: User
     fastAxis(cpuScore, scores.minCpu, scores.recCpu),
     fastAxis(gpuScore, scores.minGpu, scores.recGpu),
     fastAxis(rig.ramGB, scores.minRam, scores.recRam),
-    fastAxis(rig.storageFreeGB, scores.minSto, scores.recSto),
     scores.minOsRank === null && scores.recOsRank === null
       ? 0
       : scores.recOsRank !== null && osRank >= scores.recOsRank

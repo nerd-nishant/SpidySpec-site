@@ -1,6 +1,6 @@
 import { ArrowRight, ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { GameCard } from '../components/GameCard';
 import { QuickPeekDrawer } from '../components/QuickPeekDrawer';
 import { HardwareScanReport, usePcDetection } from '../components/HardwareScan';
@@ -38,9 +38,11 @@ const CORE_GENRE_CHIPS = [
 ];
 
 export function CatalogPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { games, scoreMap, loading, error } = useCatalog();
   const { activeRig, hasConfiguredDevice, clearConfiguredDevice } = useRig();
 
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [queryInput, setQueryInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [compatFilter, setCompatFilter] = useState<CompatFilter>('ALL');
@@ -50,6 +52,16 @@ export function CatalogPage() {
   const [page, setPage] = useState<number>(1);
   const [peekGame, setPeekGame] = useState<GameIndexItem | null>(null);
   const detection = usePcDetection();
+
+  useEffect(() => {
+    if (searchParams.get('search') === '1') {
+      window.setTimeout(() => {
+        searchInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        searchInputRef.current?.focus();
+      }, 60);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -183,8 +195,8 @@ export function CatalogPage() {
                   {hwSummary.cpuLabel} • {shortGpuDisplay} • {hwSummary.ramGB} GB • {hwSummary.storageFreeGB} GB Free
                 </span>
               </span>
-              <span className="text-[#22E56D]">{rigSummary.optimal} RUN GREAT</span>
-              <span className="text-[#FFD600]">{rigSummary.playable} RUN LOW</span>
+              <span className="text-[#22E56D]">{rigSummary.optimal} GREAT (REC)</span>
+              <span className="text-[#00E5FF]">{rigSummary.playable} MEETS MIN</span>
               <button
                 type="button"
                 title="Clear device specs"
@@ -210,11 +222,12 @@ export function CatalogPage() {
       <section className="space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
           <input
+            ref={searchInputRef}
             type="search"
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
             placeholder="Search games..."
-            className="w-full lg:w-72 shrink-0 border border-white/30 bg-[#0E0F1A] px-4 py-2 text-sm text-white placeholder-slate-400 focus:border-[#00E5FF] focus:outline-none"
+            className="w-full lg:w-72 shrink-0 rounded-md border border-white/30 bg-[#0E0F1A] px-4 py-2 text-sm text-white placeholder-slate-400 focus:border-[#00E5FF] focus:outline-none"
           />
 
           <div className="flex flex-wrap items-center gap-2">
@@ -266,10 +279,10 @@ export function CatalogPage() {
                 className="cursor-pointer border border-white/25 bg-[#0E0F1A] px-2.5 py-1.5 text-xs text-slate-200 focus:border-[#00E5FF] focus:outline-none"
               >
                 <option value="ALL">Compatibility: All Games</option>
-                <option value="CAN_RUN">Can Run (Great + Low)</option>
-                <option value="OPTIMAL">Runs Great Only</option>
-                <option value="PLAYABLE">Runs (Low) Only</option>
-                <option value="BELOW_SPEC">Can't Run</option>
+                <option value="CAN_RUN">Meets Min + Great (Rec)</option>
+                <option value="OPTIMAL">Great — Recommended Only</option>
+                <option value="PLAYABLE">Meets Minimum Only</option>
+                <option value="BELOW_SPEC">Below Minimum (Can't Run)</option>
               </select>
             )}
 

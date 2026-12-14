@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { PortalTransition } from './components/PortalTransition';
 import { SpiderWebCanvas } from './components/SpiderWebCanvas';
+import { WebIntroLoader } from './components/WebIntroLoader';
 import { CatalogProvider } from './context/CatalogContext';
 import { RigProvider } from './context/RigContext';
 import { AboutPage } from './pages/AboutPage';
@@ -17,6 +18,7 @@ export function App() {
       <CatalogProvider>
         <RigProvider>
           <div className="relative min-h-screen sp-canvas-bg text-[#F5F6FA]">
+            <WebIntroLoader />
             <SpiderWebCanvas />
             <Navbar />
             <PortalTransition>

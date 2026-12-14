@@ -230,16 +230,16 @@ export function GameDetailPage() {
             </p>
           )}
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3.5 pt-2">
             <button
               type="button"
               onClick={() => togglePlaylistGame(indexItem.id, indexItem.t)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 border px-4 py-2 font-display text-xs font-extrabold italic uppercase ${inPlaylist
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-5 py-3 font-display text-sm sm:text-base font-extrabold italic uppercase ${inPlaylist
                 ? 'border-[#22E56D] bg-[#22E56D]/15 text-[#22E56D]'
                 : 'border-white/30 bg-[#08080F] text-white hover:border-[#FFD600]'
                 }`}
             >
-              {inPlaylist ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {inPlaylist ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
               {inPlaylist ? 'In Storage Queue' : 'Add to Storage Queue'}
             </button>
 
@@ -248,10 +248,10 @@ export function GameDetailPage() {
                 href={detail.officialUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 border border-[#FF2242]/70 bg-[#FF2242]/15 px-4 py-2 font-display text-xs font-extrabold italic text-white uppercase hover:bg-[#FF2242]/30"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#FF2242]/70 bg-[#FF2242]/15 px-5 py-3 font-display text-sm sm:text-base font-extrabold italic text-white uppercase hover:bg-[#FF2242]/30"
               >
                 Official Site
-                <ExternalLink className="h-3.5 w-3.5" />
+                <ExternalLink className="h-4 w-4" />
               </a>
             )}
 
@@ -259,30 +259,30 @@ export function GameDetailPage() {
               href={steamUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 border border-[#00E5FF]/60 bg-[#00E5FF]/10 px-4 py-2 font-display text-xs font-extrabold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/20"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#00E5FF]/60 bg-[#00E5FF]/10 px-5 py-3 font-display text-sm sm:text-base font-extrabold italic text-[#00E5FF] uppercase hover:bg-[#00E5FF]/20"
             >
               Steam Store
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink className="h-4 w-4" />
             </a>
 
             <a
               href={gamedriveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 border border-white/25 bg-[#08080F] px-3.5 py-2 font-display text-xs font-extrabold italic text-white uppercase hover:border-[#00E5FF] hover:text-[#00E5FF]"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-[#08080F] px-5 py-3 font-display text-sm sm:text-base font-extrabold italic text-white uppercase hover:border-[#00E5FF] hover:text-[#00E5FF]"
             >
               GameDrive
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink className="h-4 w-4" />
             </a>
 
             <a
               href={ankerUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 border border-white/25 bg-[#08080F] px-3.5 py-2 font-display text-xs font-extrabold italic text-white uppercase hover:border-[#FF1EE6] hover:text-[#FF1EE6]"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-[#08080F] px-5 py-3 font-display text-sm sm:text-base font-extrabold italic text-white uppercase hover:border-[#FF1EE6] hover:text-[#FF1EE6]"
             >
               AnkerGames
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink className="h-4 w-4" />
             </a>
           </div>
         </div>

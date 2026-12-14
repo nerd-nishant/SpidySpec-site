@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  benchmarkGameForRig,
   computeUpgradeDelta,
   evaluateCompatibility,
   parseRequirementHardwareScore,
@@ -99,13 +100,19 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
     expect(gpuScore).toBe(220);
   });
 
-  it('flags exact bottlenecks when budget rig falls below minimum', () => {
+  it('flags exact bottlenecks when budget rig falls below minimum and never fails solely on storage', () => {
     const report = evaluateCompatibility(SAMPLE_HEAVY_GAME, BUDGET_RIG);
     expect(report.verdict).toBe('BELOW_SPEC');
     expect(report.components.ram.status).toBe('FAIL');
-    expect(report.components.storage.status).toBe('FAIL');
+    expect(report.components.storage.status).toBe('CLOSE');
     expect(report.components.gpu.status).toBe('FAIL');
     expect(report.bottleneck).toBeTruthy();
+
+    const lowDiskHighRig: UserRigProfile = { ...HIGH_RIG, storageFreeGB: 10 };
+    const lowDiskReport = evaluateCompatibility(SAMPLE_HEAVY_GAME, lowDiskHighRig);
+    expect(lowDiskReport.verdict).toBe('OPTIMAL');
+    const scoreMap = precomputeAllScores([SAMPLE_HEAVY_GAME]);
+    expect(fastVerdict(scoreMap.get(SAMPLE_HEAVY_GAME.id), lowDiskHighRig)).toBe('OPTIMAL');
   });
 
   it('marks high-end rig as OPTIMAL when all recommended tiers are exceeded', () => {
@@ -250,5 +257,17 @@ describe('Hardware Spec Scoring & Compatibility Engine', () => {
     expect(summary.ramGB).toBe(12);
     expect(summary.storageFreeGB).toBe(164);
     expect(summary.hasSSD).toBe(true);
+  });
+
+  it('benchmarks FPS presets and bottleneck notes accurately across two PCs', () => {
+    const budgetBench = benchmarkGameForRig(SAMPLE_HEAVY_GAME, BUDGET_RIG);
+    const highBench = benchmarkGameForRig(SAMPLE_HEAVY_GAME, HIGH_RIG);
+
+    expect(highBench.verdict).toBe('OPTIMAL');
+    expect(highBench.specTierLabel).toBe('Great (Recommended Specs)');
+    expect(highBench.targetFps).toBeGreaterThan(budgetBench.targetFps);
+    expect(highBench.fpsLow1080p).toBeGreaterThanOrEqual(highBench.fpsMed1080p);
+    expect(highBench.fpsMed1080p).toBeGreaterThanOrEqual(highBench.fpsHigh1080p);
+    expect(budgetBench.bottleneckNote).toBe('RAM Limited');
   });
 });

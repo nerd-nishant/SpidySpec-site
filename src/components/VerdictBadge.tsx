@@ -5,15 +5,15 @@ const VERDICT_STYLES: Record<
   { label: string; badgeClass: string }
 > = {
   OPTIMAL: {
-    label: 'RUNS GREAT',
+    label: 'GREAT (REC)',
     badgeClass: 'bg-[#22E56D] text-[#08080F]',
   },
   PLAYABLE: {
-    label: 'RUNS (LOW)',
-    badgeClass: 'bg-[#FFD600] text-[#08080F]',
+    label: 'MEETS MIN',
+    badgeClass: 'bg-[#00E5FF] text-[#08080F]',
   },
   BORDERLINE: {
-    label: 'RUNS (LOW)',
+    label: 'NEAR MIN',
     badgeClass: 'bg-[#FFD600] text-[#08080F]',
   },
   BELOW_SPEC: {

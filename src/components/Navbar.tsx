@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useCatalog } from '../context/CatalogContext';
@@ -79,6 +80,14 @@ export function Navbar() {
         </Link>
 
         <nav className="flex flex-wrap items-center gap-5 sm:gap-7" aria-label="Main navigation">
+          <Link
+            to="/?search=1"
+            aria-label="Search games"
+            title="Search games"
+            className="inline-flex items-center justify-center rounded-md border border-white/20 bg-[#0E0F1A] p-1.5 text-slate-200 transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF]"
+          >
+            <Search className="h-4 w-4" />
+          </Link>
           <NavLink to="/" className={navClass} end>
             Games
           </NavLink>
@@ -98,7 +107,8 @@ export function Navbar() {
           <div
             className="hidden sm:inline-flex items-center border border-white/20 bg-[#0E0F1A] p-0.5 text-[10px]"
             role="group"
-            aria-label="Glitch intensity"
+            aria-label="Text glitch effect"
+            title="Text glitch effect: Full / Soft / Off"
           >
             {GLITCH_MODES.map((m) => (
               <button

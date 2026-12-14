@@ -5,37 +5,44 @@ import { useRig } from '../context/RigContext';
 
 export function PortalTransition({ children }: { children: React.ReactNode }) {
   const location = useLocation();
-  const { glitchMode, toast } = useRig();
-  const [portalKey, setPortalKey] = useState(0);
+  const { toast } = useRig();
+  const [transitionKey, setTransitionKey] = useState(0);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-    if (glitchMode === 'full') {
-      setPortalKey((k) => k + 1);
-    }
-  }, [location.pathname, glitchMode]);
+    setTransitionKey((k) => k + 1);
+  }, [location.pathname]);
 
   return (
     <>
-      {glitchMode === 'full' && portalKey > 1 && (
+      {transitionKey > 1 && (
         <div
-          key={`portal-${portalKey}`}
+          key={`sp-transition-${transitionKey}`}
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
         >
-          <div className="sv-portal-slice-a absolute top-[20%] left-0 h-1 w-full bg-[#00E5FF]/80" />
-          <div className="sv-portal-slice-b absolute top-[55%] left-0 h-1 w-full bg-[#FF2242]/80" />
-          <div className="sv-portal-slice-a absolute top-[82%] left-0 h-0.5 w-full bg-[#FF1EE6]/75" />
+          {/* Subtle top silk strand & delicate corner spider-web pulse */}
+          <div className="sp-web-sweep absolute top-0 left-0 h-[2px] w-full bg-gradient-to-r from-[#00E5FF]/55 via-white/75 to-[#FF2242]/55" />
+          <svg
+            viewBox="0 0 180 180"
+            className="sp-web-pulse absolute -top-6 -right-6 h-44 w-44 text-white/25"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1"
+          >
+            <path d="M180 0 L90 90 M180 0 L45 145 M180 0 L150 170 M180 0 L10 60" />
+            <path d="M125 0 A125 125 0 0 1 180 55 M90 0 A90 90 0 0 1 180 90 M55 0 A55 55 0 0 1 180 125" />
+          </svg>
         </div>
       )}
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.main
           key={location.pathname}
-          initial={glitchMode === 'clean' ? { opacity: 0.92 } : { opacity: 0, y: 6 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={glitchMode === 'clean' ? { opacity: 0.92 } : { opacity: 0, y: -4 }}
-          transition={{ duration: glitchMode === 'clean' ? 0.08 : 0.16, ease: [0.22, 1, 0.36, 1] }}
+          exit={{ opacity: 0, y: -5 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="relative z-10 mx-auto min-h-[calc(100vh-120px)] max-w-6xl px-4 py-8 sm:px-6"
         >
           {children}
