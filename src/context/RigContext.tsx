@@ -11,7 +11,7 @@ import {
   savePlaylistIds,
   saveRigs,
 } from '../lib/compatibility/rigStorage';
-import type { BrowserHardwareHints } from '../lib/compatibility/browserDetect';
+import { completeScan, type BrowserHardwareHints } from '../lib/compatibility/browserDetect';
 import type { GlitchMode, UserRigProfile } from '../types/catalog';
 
 const CONFIGURED_KEY = 'spidyspec_configured_v2';
@@ -118,6 +118,7 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
 
   const updateRig = useCallback(
     (updated: UserRigProfile, scan?: BrowserHardwareHints) => {
+      if (!scan && updated.windowsReport) updated = { ...updated, windowsReport: undefined };
       setLastScan(scan ? { id: updated.id, hints: scan } : null);
       setRigs((prev) => {
         const next = prev.map((r) => (r.id === updated.id ? updated : r));
@@ -125,8 +126,7 @@ export function RigProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
       // A partial browser scan must not turn a sample profile into the user's PC.
-      if (!scan || (scan.cpuConfidence === 'exact' && scan.gpuConfidence === 'exact' &&
-          scan.deviceMemoryHintGB && !scan.ramIsCapped && scan.freeStorageGB !== null)) {
+      if (!scan || completeScan(scan)) {
         markDeviceConfigured();
       }
     },

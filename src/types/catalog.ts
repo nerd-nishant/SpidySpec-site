@@ -76,6 +76,11 @@ export interface UserRigProfile {
   gpuId: string;
   detectedCpuName?: string;
   detectedGpuName?: string;
+  windowsReport?: {
+    importedAt: number;
+    logicalCores: number | null;
+    totalStorageGB: number | null;
+  };
   ramGB: number;
   storageFreeGB: number;
   hasSSD: boolean;

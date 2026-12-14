@@ -28,7 +28,7 @@ function sanitizeRigProfile(raw: unknown): UserRigProfile | null {
   const ramNum = Number(r.ramGB);
   const stoNum = Number(r.storageFreeGB);
   const ramGB = Number.isFinite(ramNum) ? Math.max(2, Math.min(256, ramNum)) : 16;
-  const storageFreeGB = Number.isFinite(stoNum) ? Math.max(10, Math.min(16000, stoNum)) : 250;
+  const storageFreeGB = Number.isFinite(stoNum) ? Math.max(0, Math.min(64000, stoNum)) : 250;
   const os = VALID_OS.includes(r.os as OsOption) ? (r.os as OsOption) : 'Windows 10';
 
   const profile: UserRigProfile = {
@@ -52,6 +52,19 @@ function sanitizeRigProfile(raw: unknown): UserRigProfile | null {
     const cleanedGpu = sanitizeName(r.detectedGpuName, '', 80);
     if (cleanedGpu && !isMaskedRenderer(cleanedGpu)) {
       profile.detectedGpuName = cleanedGpu;
+    }
+  }
+  if (profile.detectedCpuName && profile.detectedGpuName && r.windowsReport && typeof r.windowsReport === 'object') {
+    const report = r.windowsReport as Record<string, unknown>;
+    const importedAt = Number(report.importedAt);
+    const threads = Number(report.logicalCores);
+    const total = Number(report.totalStorageGB);
+    if (importedAt > 0 && importedAt <= Date.now()) {
+      profile.windowsReport = {
+        importedAt,
+        logicalCores: Number.isInteger(threads) && threads > 0 && threads <= 256 ? threads : null,
+        totalStorageGB: total > 0 && total <= 64000 ? total : null,
+      };
     }
   }
   return profile;

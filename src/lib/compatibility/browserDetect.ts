@@ -275,12 +275,12 @@ export function buildHintsFromLocalResponse(
   const freeNum =
     data.freeStorageGB === null || data.freeStorageGB === undefined ? NaN : Number(data.freeStorageGB);
   const freeStorageGB =
-    Number.isFinite(freeNum) && freeNum >= 1 ? Math.min(64000, Math.round(freeNum)) : null;
+    Number.isFinite(freeNum) && freeNum >= 0 ? Math.min(64000, freeNum) : null;
 
   const totalNum =
     data.totalStorageGB === null || data.totalStorageGB === undefined ? NaN : Number(data.totalStorageGB);
   const totalStorageGB =
-    Number.isFinite(totalNum) && totalNum >= 1 ? Math.min(64000, Math.round(totalNum)) : null;
+    Number.isFinite(totalNum) && totalNum >= 1 ? Math.min(64000, totalNum) : null;
 
   const hasSSD = typeof data.hasSSD === 'boolean' ? data.hasSSD : null;
 
@@ -434,13 +434,39 @@ export function parseDxDiag(text: string): BrowserHardwareHints | null {
   const os = text.match(/^[ \t]*Operating System:\s*(Windows (?:11|10|8\.1|7))\b/im)?.[1] as OsOption | undefined;
   if (!cpuRaw || !memory || !gpusRaw.length) return null;
   const systemDrive = text.match(/^[ \t]*Windows Dir:[ \t]*([A-Z]:)/im)?.[1];
-  const drives = text.matchAll(/^[ \t]*Drive:[ \t]*([A-Z]:)\s+Free Space:[ \t]*(\d+(?:\.\d+)?) GB/gim);
-  const drive = Array.from(drives).find(m => m[1].toUpperCase() === systemDrive?.toUpperCase());
+  const drives = text.split(/^[ \t]*Drive:[ \t]*/im).slice(1);
+  const drive = drives.find(d => d.slice(0, 2).toUpperCase() === systemDrive?.toUpperCase());
+  const free = drive?.match(/^[ \t]*Free Space:\s*(\d+(?:[.,]\d+)?)\s*GB/im);
+  const total = drive?.match(/^[ \t]*Total Space:\s*(\d+(?:[.,]\d+)?)\s*GB/im);
   return buildHintsFromLocalResponse({
-    cpuRaw, gpusRaw, os,
-    freeStorageGB: drive ? Math.floor(Number(drive[2])) : null,
+    cpuRaw: cpuRaw.replace(/\s*\(\d+ CPUs?\).*$/i, ''), gpusRaw, os,
+    freeStorageGB: free ? Number(free[1].replace(',', '.')) : null,
+    totalStorageGB: total ? Number(total[1].replace(',', '.')) : null,
     ramGB: Number(memory[1]) / 1024,
     threads: Number(cpuRaw.match(/\((\d+) CPUs?\)/i)?.[1]),
+  }, 'Windows DxDiag');
+}
+
+export function completeScan(hints: BrowserHardwareHints): boolean {
+  return hints.detectionSource !== 'Browser scan' &&
+    hints.cpuConfidence === 'exact' && hints.gpuConfidence === 'exact' &&
+    !!hints.suggestedCpuId && CPU_MAP.has(hints.suggestedCpuId) &&
+    !!hints.matchedGpuId && GPU_MAP.has(hints.matchedGpuId) &&
+    !!hints.deviceMemoryHintGB && !hints.ramIsCapped &&
+    hints.freeStorageGB !== null && !!hints.osHint;
+}
+
+// Restore just the hardware fields from a successful import, never the original file.
+export function savedDxDiag(rig: UserRigProfile): BrowserHardwareHints | null {
+  if (!rig.windowsReport || !rig.detectedCpuName || !rig.detectedGpuName) return null;
+  return buildHintsFromLocalResponse({
+    cpuRaw: rig.detectedCpuName,
+    gpusRaw: [rig.detectedGpuName],
+    ramGB: rig.ramGB,
+    os: rig.os,
+    freeStorageGB: rig.storageFreeGB,
+    totalStorageGB: rig.windowsReport.totalStorageGB,
+    threads: rig.windowsReport.logicalCores ?? undefined,
   }, 'Windows DxDiag');
 }
 
@@ -448,10 +474,14 @@ export function applyDetectedSpecsToRig(
   activeRig: UserRigProfile,
   hints: BrowserHardwareHints
 ): UserRigProfile {
+  if (activeRig.windowsReport && hints.detectionSource === 'Browser scan') return activeRig;
   const cpu = hints.cpuConfidence === 'exact' && hints.suggestedCpuId;
   const gpu = hints.gpuConfidence === 'exact' && hints.matchedGpuId;
   return {
     ...activeRig,
+    windowsReport: hints.detectionSource === 'Windows DxDiag' && completeScan(hints)
+      ? { importedAt: Date.now(), logicalCores: hints.logicalCores, totalStorageGB: hints.totalStorageGB }
+      : undefined,
     ...(cpu && CPU_MAP.has(cpu) ? { cpuId: cpu, detectedCpuName: hints.cleanCpuName ?? undefined } : {}),
     ...(gpu && GPU_MAP.has(gpu) ? { gpuId: gpu, detectedGpuName: hints.cleanGpuName ?? undefined } : {}),
     os: hints.osHint ?? activeRig.os,

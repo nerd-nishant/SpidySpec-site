@@ -314,7 +314,7 @@ export function MyRigPage() {
             className="sp-btn-red inline-flex cursor-pointer items-center gap-2 px-6 py-2.5 font-display text-sm font-extrabold italic tracking-wider uppercase disabled:opacity-60"
           >
             <Sparkles className="h-4 w-4 text-[#FFD600]" />
-            {detection.detecting ? 'DETECTING PC...' : 'DETECT MY PC'}
+            {detection.detecting ? 'Detecting...' : detection.importedAt ? 'Update report' : 'Detect My PC'}
           </button>
 
           <button
@@ -354,9 +354,9 @@ export function MyRigPage() {
                 </label>
                 <input
                   type="range"
-                  min={20}
-                  max={2000}
-                  step={10}
+                  min={0}
+                  max={Math.max(2000, activeRig.storageFreeGB)}
+                  step={0.1}
                   value={activeRig.storageFreeGB}
                   onChange={(e) => updateRig({ ...activeRig, storageFreeGB: Number(e.target.value) })}
                   className="mt-2.5 w-full accent-[#FF2242]"

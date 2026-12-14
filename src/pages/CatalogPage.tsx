@@ -172,7 +172,7 @@ export function CatalogPage() {
             className="inline-flex cursor-pointer items-center gap-1.5 border border-white/25 bg-[#0E0F1A] px-4 py-2.5 font-display text-xs font-bold italic tracking-wider text-slate-200 uppercase hover:border-[#00E5FF] hover:text-[#00E5FF] disabled:opacity-60"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#FFD600]" />
-            {detection.detecting ? 'Detecting...' : 'Detect My PC'}
+            {detection.detecting ? 'Detecting...' : detection.importedAt ? 'Update report' : 'Detect My PC'}
           </button>
 
           {hasConfiguredDevice && (
