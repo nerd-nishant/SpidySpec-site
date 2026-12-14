@@ -22,6 +22,14 @@ export function GameDetailPage() {
   const [peekGame, setPeekGame] = useState<GameIndexItem | null>(null);
 
   useEffect(() => {
+    if (!indexItem) return;
+    document.title = `${indexItem.t} System Requirements — SpidySpec | Can your PC run it?`;
+    return () => {
+      document.title = 'SpidySpec | Can your PC run it?';
+    };
+  }, [indexItem]);
+
+  useEffect(() => {
     let cancelled = false;
     if (!indexItem) {
       setDetail(null);
