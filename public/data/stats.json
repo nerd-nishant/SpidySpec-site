@@ -1,19 +1,19 @@
 {
   "sources": {
     "steam": {
-      "games": 762,
+      "games": 954,
       "status": "official_api"
     },
     "freetogame": {
       "games": 353,
-      "added": 276,
+      "added": 275,
       "status": "official_api"
     },
     "cyri": {
-      "directoryCount": 20146,
-      "games": 594,
-      "added": 417,
-      "merged": 177,
+      "directoryCount": 20148,
+      "games": 743,
+      "added": 497,
+      "merged": 246,
       "status": "public_directory"
     },
     "upcoming": {
@@ -23,28 +23,28 @@
   },
   "excludedNonGame": 0,
   "excludedInvalidTitle": 0,
-  "canonicalGames": 1456,
-  "gamesWithMinSpecs": 1454,
-  "gamesWithRecSpecs": 1007,
-  "shardCount": 3,
+  "canonicalGames": 1727,
+  "gamesWithMinSpecs": 1725,
+  "gamesWithRecSpecs": 1222,
+  "shardCount": 4,
   "shardSize": 500,
   "genres": {
-    "Action": 811,
-    "Adventure": 392,
-    "Indie": 317,
-    "RPG": 237,
-    "Simulation": 232,
-    "Shooter": 202,
-    "MMO": 198,
-    "Strategy": 175,
-    "Casual": 165,
-    "Sandbox": 63,
-    "Sports": 49,
-    "Horror": 43,
-    "Racing": 32,
+    "Action": 993,
+    "Adventure": 487,
+    "Indie": 404,
+    "RPG": 287,
+    "Simulation": 272,
+    "Shooter": 213,
+    "MMO": 207,
+    "Strategy": 205,
+    "Casual": 201,
+    "Sandbox": 70,
+    "Sports": 54,
+    "Horror": 45,
+    "Racing": 41,
     "Fighting": 10
   },
-  "generatedAt": "2026-12-17T10:47:39Z",
+  "generatedAt": "2026-12-18T10:20:01Z",
   "sanitizationAuditPassed": true,
   "auditViolations": []
 }
